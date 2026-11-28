@@ -10,7 +10,7 @@ export function buildClient(pkg) {
   const shared = readFileSync(new URL("client-shared.js", root), "utf8").trimEnd();
   if (/^\s*(import|export)\s/m.test(shared)) throw new Error("client-shared.js must not contain import/export");
   // client-shared.js 是函数体（以 return 结尾），必须包成 IIFE，否则它会从 factory 提前返回
-  const inlined = `const { segmentsOf, remainingOf, toneOf, countdown, fmtBalance, fmtCredits, vendorOfModel, unwrapState } = (() => {\n${shared}\n})();`;
+  const inlined = `const { segmentsOf, toneOf, countdown, fmtBalance, fmtCredits, vendorOfModel, unwrapState } = (() => {\n${shared}\n})();`;
   return template.replace("/*__SHARED__*/", () => inlined).replaceAll("__PKG__", pkg);
 }
 

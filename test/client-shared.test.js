@@ -2,12 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-// client-shared.js 是一段「函数体」，构建时内联进 client.js；测试用同样的方式加载它。
-const { unwrapState, segmentsOf, remainingOf, toneOf, countdown, fmtCredits } = new Function(
+const { unwrapState, segmentsOf, toneOf, countdown, fmtCredits } = new Function(
   readFileSync(new URL("../client-shared.js", import.meta.url), "utf8"),
 )();
 
-const NOW = 1_796_983_320_000; // 距 5h 重置 4h38m
+const NOW = 1_796_983_320_000;
 const snap = (key, windows, extra = {}) => ({ key, status: "ready", balances: [], windows, fetchedAt: 1, ...extra });
 const win = (id, usedPercent, resetsAt) => ({ id, usedPercent, ...(resetsAt === undefined ? {} : { resetsAt }) });
 
@@ -22,9 +21,7 @@ const view = {
   checkedAt: 1,
 };
 
-test("remaining/tone/countdown helpers", () => {
-  assert.equal(remainingOf(9), 91);
-  assert.equal(remainingOf(19.25), 80.8);
+test("countdown helpers", () => {
   assert.equal(countdown(1_797_000_000_000, NOW), "4h38m");
   assert.equal(countdown(NOW + 3 * 86_400_000 + 11 * 3_600_000, NOW), "3d11h");
   assert.equal(countdown(NOW + 3_900_000, NOW), "1h05m");
@@ -33,18 +30,19 @@ test("remaining/tone/countdown helpers", () => {
   assert.equal(countdown(undefined, NOW), "");
 });
 
-test("five colour bands by remaining percentage: red/orange/yellow/lightgreen/green", () => {
-  assert.equal(toneOf(100), "green");
-  assert.equal(toneOf(92), "green");
-  assert.equal(toneOf(91), "lightgreen");
-  assert.equal(toneOf(76), "lightgreen");
-  assert.equal(toneOf(75), "yellow");
+// 用户 2026-11-28 定稿：百分比显示「已用」；已用越高越红。
+// 0-25 深绿 / 25-50 浅绿 / 50-75 黄 / 75-91 橙 / 91-100 红。
+test("five colour bands by USED percentage: green/lightgreen/yellow/orange/red", () => {
+  assert.equal(toneOf(0), "green");
+  assert.equal(toneOf(25), "green");
+  assert.equal(toneOf(26), "lightgreen");
+  assert.equal(toneOf(50), "lightgreen");
   assert.equal(toneOf(51), "yellow");
-  assert.equal(toneOf(50), "orange");
-  assert.equal(toneOf(26), "orange");
-  assert.equal(toneOf(25), "red");
-  assert.equal(toneOf(0), "red");
-  assert.equal(toneOf(-1), "red");
+  assert.equal(toneOf(75), "yellow");
+  assert.equal(toneOf(76), "orange");
+  assert.equal(toneOf(91), "orange");
+  assert.equal(toneOf(92), "red");
+  assert.equal(toneOf(100), "red");
 });
 
 test("credits are shown in ten-thousands", () => {
@@ -58,26 +56,24 @@ test("vendor order is fixed (MiniMax, GLM, DeepSeek, Kimi) and ignores the curre
   assert.deepEqual(segs.map((s) => s.vendor), ["minimax", "zai", "deepseek"]);
 });
 
-test("one segment per vendor; MiniMax shows plan + credits, no token-plan line", () => {
+test("windows display USED percent; MiniMax shows plan + credits, no token-plan line", () => {
   const segs = segmentsOf(view, NOW);
   assert.deepEqual(segs.map((s) => [s.vendor, s.label, s.tone]), [
-    ["minimax", "MiniMax", "red"],
-    ["zai", "GLM", "lightgreen"],
+    ["minimax", "MiniMax", "orange"],
+    ["zai", "GLM", "green"],
     ["deepseek", "DeepSeek", "neutral"],
   ]);
-  // parts 是 {text, tone} 结构：每个额度/余额单独着色
   assert.deepEqual(segs[0].parts, [
-    { text: "5h 55% (4h38m)", tone: "yellow" },
-    { text: "7d 15%", tone: "red" },
+    { text: "5h 45% (4h38m)", tone: "lightgreen" },
+    { text: "7d 85%", tone: "orange" },
     { text: "Credits 81万", tone: "neutral" },
   ]);
   assert.deepEqual(segs[1].parts, [
-    { text: "5h 91% (1h05m)", tone: "lightgreen" },
-    { text: "7d 81%", tone: "lightgreen" },
+    { text: "5h 9% (1h05m)", tone: "green" },
+    { text: "7d 19%", tone: "green" },
   ]);
   assert.deepEqual(segs[2].parts, [{ text: "¥69.41", tone: "neutral" }]);
-  // 文本形态：多段用 " · " 分隔，单段用空格
-  assert.equal(segs[0].text, "MiniMax · 5h 55% (4h38m) · 7d 15% · Credits 81万");
+  assert.equal(segs[0].text, "MiniMax · 5h 45% (4h38m) · 7d 85% · Credits 81万");
   assert.equal(segs[2].text, "DeepSeek ¥69.41");
 });
 
@@ -85,11 +81,11 @@ test("segment tone is the worst window; stale keeps value but is flagged", () =>
   const crit = segmentsOf({ ...view, snapshots: [snap("minimax:plan", [win("5h", 100), win("7d", 50)])] }, NOW);
   assert.equal(crit[0].tone, "red");
   assert.equal(crit[0].parts[0].tone, "red");
-  const warn = segmentsOf({ ...view, snapshots: [snap("zai:plan", [win("5h", 50)])] }, NOW);
-  assert.equal(warn[0].tone, "orange");
-  assert.equal(warn[0].parts[0].tone, "orange");
+  const mid = segmentsOf({ ...view, snapshots: [snap("zai:plan", [win("5h", 75)])] }, NOW);
+  assert.equal(mid[0].tone, "yellow");
+  assert.equal(mid[0].parts[0].tone, "yellow");
   const stale = segmentsOf({ ...view, snapshots: [snap("zai:plan", [win("5h", 10)], { stale: true, error: "HTTP 500" })] }, NOW);
-  assert.equal(stale[0].tone, "lightgreen");
+  assert.equal(stale[0].tone, "green");
   assert.equal(stale[0].stale, true);
   assert.equal(stale[0].error, "HTTP 500");
 });

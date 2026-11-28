@@ -89,13 +89,15 @@ test("component renders nothing before data, and one label+part span per vendor 
   // 厂商内部：名字 + 分隔符 + 额度项
   assert.deepEqual(
     spans[0].children.map((c) => (typeof c === "string" ? c : c.children[0])),
-    ["MiniMax", " · ", "5h 55%"],
+    ["MiniMax", " · ", "5h 45%"],
   );
   assert.deepEqual(
     spans[2].children.map((c) => (typeof c === "string" ? c : c.children[0])),
     ["GLM", " ", "!"],
   );
-  // 不再做「当前厂商」高亮：没有 fontWeight 500，颜色只按额度档位给
+  // 厂商类名加粗（用户 2026-11-28 定）：label span fontWeight 600
+  assert.equal(spans[0].children[0].props.style.fontWeight, 600);
+  // 外层厂商 span 不做「当前厂商」高亮：没有 fontWeight 500，颜色只按额度档位给
   assert.ok(spans.every((s) => s.props.style.fontWeight === undefined));
   assert.match(out.props.title, /更新于/);
 });
@@ -150,7 +152,7 @@ test("component unwraps the RPC envelope: {ok,value} -> view", async () => {
     assert.equal(spans.length, 1);
     assert.deepEqual(
       spans[0].children.map((c) => (typeof c === "string" ? c : c.children[0])),
-      ["GLM", " · ", "5h 55%"],
+      ["GLM", " · ", "5h 45%"],
     );
   } finally {
     globalThis.setInterval = realSetInterval;

@@ -3,7 +3,8 @@
 //
 // 展示口径（用户 2026-11-28 定）：
 //   · 厂商顺序固定 MiniMax → GLM → DeepSeek → Kimi，不随当前模型变化，也不做高亮
-//   · 颜色按「剩余百分比」分五档：0-25 红 / 25-50 橙 / 50-75 黄 / 75-91 浅绿 / 91-100 深绿
+//   · 百分比全部显示「已用」；颜色随已用升高而变红：
+//     0-25 深绿 / 25-50 浅绿 / 50-75 黄 / 75-91 橙 / 91-100 红
 //   · 段内用 " · " 分隔，段间用 "｜" 分隔
 //   · MiniMax 的积分余额标成 "Credits"，数值以万为单位
 
@@ -29,21 +30,18 @@ function vendorOfModel(model) {
   return null;
 }
 
-function remainingOf(usedPercent) {
-  return Math.round((100 - usedPercent) * 10) / 10;
+// 用户口径（2026-11-28 定）：百分比全部显示「已用」。
+// 颜色随已用升高而变红：0-25 深绿 / 25-50 浅绿 / 50-75 黄 / 75-91 橙 / 91-100 红。
+function toneOf(usedPercent) {
+  if (usedPercent <= 25) return "green";
+  if (usedPercent <= 50) return "lightgreen";
+  if (usedPercent <= 75) return "yellow";
+  if (usedPercent <= 91) return "orange";
+  return "red";
 }
 
-// 剩余越少越危险，五档：红 / 橙 / 黄 / 浅绿 / 深绿。
-function toneOf(remaining) {
-  if (remaining <= 25) return "red";
-  if (remaining <= 50) return "orange";
-  if (remaining <= 75) return "yellow";
-  if (remaining <= 91) return "lightgreen";
-  return "green";
-}
-
-function fmtRemaining(r) {
-  return `${Number.isInteger(r) ? r : r.toFixed(1)}%`;
+function fmtPercent(p) {
+  return `${Number.isInteger(p) ? p : p.toFixed(1)}%`;
 }
 
 function countdown(resetsAt, now) {
@@ -78,12 +76,12 @@ function worst(a, b) {
   return rank[a] >= rank[b] ? a : b;
 }
 
+// 窗口显示「已用」百分比；tone 也按已用分档。
 function windowPart(id, w, now) {
   const left = countdown(w.resetsAt, now);
-  const remaining = remainingOf(w.usedPercent);
   return {
-    text: `${id} ${fmtRemaining(remaining)}${left ? ` (${left})` : ""}`,
-    tone: toneOf(remaining),
+    text: `${id} ${fmtPercent(w.usedPercent)}${left ? ` (${left})` : ""}`,
+    tone: toneOf(w.usedPercent),
   };
 }
 
@@ -170,4 +168,4 @@ function segmentsOf(view, now) {
   return vendors.map((v) => segmentOf(v, (view.sources ?? []).find((x) => x.id === v), byVendor.get(v), now));
 }
 
-return { segmentsOf, remainingOf, toneOf, countdown, fmtBalance, fmtCredits, vendorOfModel, unwrapState };
+return { segmentsOf, toneOf, countdown, fmtBalance, fmtCredits, vendorOfModel, unwrapState };

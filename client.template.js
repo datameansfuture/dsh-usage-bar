@@ -126,7 +126,7 @@ window.__ModuleLoader__.load({
       segments.forEach((s, i) => {
         if (i > 0) children.push(h("span", { key: "sep" + i, style: { color: COLOR.neutral } }, "｜"));
         const inner = [];
-        inner.push(h("span", { key: "label", style: { color: COLOR.neutral } }, s.label));
+        inner.push(h("span", { key: "label", style: { color: COLOR.neutral, fontWeight: 600 } }, s.label));
         s.parts.forEach((p, j) => {
           const dot = j === 0 ? (s.sep ?? " · ") : " · ";
           inner.push(h("span", { key: `dot${j}`, style: { color: COLOR.neutral } }, dot));
