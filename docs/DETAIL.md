@@ -22,15 +22,15 @@
 
 ## 颜色
 
-按剩余百分比分五档，一眼扫过去只看数字颜色：
+百分比全部显示「已用」（用户 2026-11-28 定稿），颜色随已用升高而变红：
 
-| 剩余 | 颜色 | token |
+| 已用 | 颜色 | token |
 |---|---|---|
-| 0-25% | 红 | `--dsw-alias-state-error-primary` |
-| 25-50% | 橙 | `--dsw-static-amber-600` |
+| 0-25% | 深绿 | `--dsw-alias-state-success-primary` |
+| 25-50% | 浅绿 | `--dsw-alias-state-success-secondary` |
 | 50-75% | 黄 | `--dsw-alias-state-warn-primary` |
-| 75-91% | 浅绿 | `--dsw-alias-state-success-secondary` |
-| 91-100% | 深绿 | `--dsw-alias-state-success-primary` |
+| 75-91% | 橙 | `--dsw-static-amber-600` |
+| 91-100% | 红 | `--dsw-alias-state-error-primary` |
 
 厂商名保持中性灰；余额不是百分比，不参与分档（归零才报红）。
 请求失败但仍有旧值时半透明显示旧值；全部失败显示 `厂商 !`。
