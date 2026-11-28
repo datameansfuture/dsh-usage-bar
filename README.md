@@ -9,8 +9,8 @@ MiniMax · 5h 55% (4h38m) · Credits 81万｜GLM · 5h 91% (1h05m) · 7d 81%｜D
 | 厂商 | 显示内容 | 端点 | 凭据 |
 |---|---|---|---|
 | DeepSeek | 账号余额（已登录时）；否则 API Key 余额 | Harness 账号服务 / `api.deepseek.com/user/balance` | 登录账号 / `DEEPSEEK_API_KEY` |
-| MiniMax | Coding Plan 5h 窗剩余、积分余额（Credits，以万为单位） | `api.minimaxi.com/v1/api/openplatform/coding_plan/remains`、`api.minimaxi.com/backend/account/token_plan_credit` | `MINIMAX_API_KEY` + 控制台 Cookie |
-| GLM | Coding Plan 5h 与周窗剩余 | `open.bigmodel.cn/api/monitor/usage/quota/limit` | `Z_AI_API_KEY` 或 `GLM_API_KEY` |
+| MiniMax | Coding Plan 5h 窗已用、积分余额（Credits，以万为单位） | `api.minimaxi.com/v1/api/openplatform/coding_plan/remains`、`api.minimaxi.com/backend/account/token_plan_credit` | `MINIMAX_API_KEY` + 控制台 Cookie |
+| GLM | Coding Plan 5h 与周窗已用 | `open.bigmodel.cn/api/monitor/usage/quota/limit` | `Z_AI_API_KEY` 或 `GLM_API_KEY` |
 | Kimi | 按量付费余额 | `api.moonshot.cn/v1/users/me/balance` | `KIMI_API_KEY` 或 `MOONSHOT_API_KEY` |
 
 详细口径见 [docs/DETAIL.md](docs/DETAIL.md)。

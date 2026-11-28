@@ -5,16 +5,18 @@
 | 厂商 | 显示内容 | 端点 | 凭据 |
 |---|---|---|---|
 | DeepSeek | 账号余额（已登录时）；否则 API Key 余额 | Harness 账号服务 / `api.deepseek.com/user/balance` | 登录账号 / `DEEPSEEK_API_KEY` |
-| MiniMax | Coding Plan 5h 窗剩余、积分余额（Credits，以万为单位） | `api.minimaxi.com/v1/api/openplatform/coding_plan/remains`、`api.minimaxi.com/backend/account/token_plan_credit` | `MINIMAX_API_KEY` + 控制台 Cookie |
-| GLM | Coding Plan 5h 与周窗剩余 | `open.bigmodel.cn/api/monitor/usage/quota/limit` | `Z_AI_API_KEY` 或 `GLM_API_KEY` |
+| MiniMax | Coding Plan 5h 窗已用、积分余额（Credits，以万为单位） | `api.minimaxi.com/v1/api/openplatform/coding_plan/remains`、`api.minimaxi.com/backend/account/token_plan_credit` | `MINIMAX_API_KEY` + 控制台 Cookie |
+| GLM | Coding Plan 5h 与周窗已用 | `open.bigmodel.cn/api/monitor/usage/quota/limit` | `Z_AI_API_KEY` 或 `GLM_API_KEY` |
 | Kimi | 按量付费余额 | `api.moonshot.cn/v1/users/me/balance` | `KIMI_API_KEY` 或 `MOONSHOT_API_KEY` |
 
 ## 口径
 
 - 顺序固定 **MiniMax → GLM → DeepSeek → Kimi**，不随当前模型变化，也不对当前厂商做高亮。
-- 百分比都是「剩余」。MiniMax 无周限额（`current_weekly_status=3`）时不显示周窗。
+- 百分比一律显示**已用**（端点返回的是剩余，界面做 `100 - 剩余`）。MiniMax 无周限额
+  （`current_weekly_status=3`）时不显示周窗。
 - MiniMax 的 **Credits 是积分余额**，来自控制台接口 `GET /backend/account/token_plan_credit`
-  的 `balance_breakdown.total_balance`，单位「积分」，显示时换算成万（810000 → `81万`）。
+  的 `balance_breakdown.total_balance`（缺失时退顶层 `remaining_credits`，再退 `buckets[].balance` 求和），
+  单位「积分」，显示时换算成万（810000 → `81万`）。
   开放平台 API 不返回积分余额，只认网页登录 Cookie，所以没配 Cookie 时这一项不显示。
   Cookie 放 `~/.dsh/usage-bar/minimax-cookie`（第一行）或环境变量 `MINIMAX_CONSOLE_COOKIE`；
   文件优先，改完即时生效，不用重启 DSH。
