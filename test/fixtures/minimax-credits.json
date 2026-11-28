@@ -1,0 +1,13 @@
+{
+  "balance_breakdown": {
+    "total_balance": 810000,
+    "buckets": [
+      { "source": 1, "balance": 810000, "expire_time": 1795968000000 }
+    ]
+  },
+  "remaining_credits": 810000,
+  "base_resp": {
+    "status_code": 0,
+    "status_msg": "success"
+  }
+}

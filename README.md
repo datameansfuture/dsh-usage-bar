@@ -1,0 +1,72 @@
+# dsh-usage-bar
+
+DeepSeek Harness 插件：在会话末尾并排显示各家的官方额度与余额。
+
+```
+MiniMax · 5h 55% (4h38m) · Credits 81万｜GLM · 5h 91% (1h05m) · 7d 81%｜DeepSeek ¥69.41｜Kimi ¥65.00
+```
+
+| 厂商 | 显示内容 | 端点 | 凭据 |
+|---|---|---|---|
+| DeepSeek | 账号余额（已登录时）；否则 API Key 余额 | Harness 账号服务 / `api.deepseek.com/user/balance` | 登录账号 / `DEEPSEEK_API_KEY` |
+| MiniMax | Coding Plan 5h 窗剩余、积分余额（Credits，以万为单位） | `api.minimaxi.com/v1/api/openplatform/coding_plan/remains`、`api.minimaxi.com/backend/account/token_plan_credit` | `MINIMAX_API_KEY` + 控制台 Cookie |
+| GLM | Coding Plan 5h 与周窗剩余 | `open.bigmodel.cn/api/monitor/usage/quota/limit` | `Z_AI_API_KEY` 或 `GLM_API_KEY` |
+| Kimi | 按量付费余额 | `api.moonshot.cn/v1/users/me/balance` | `KIMI_API_KEY` 或 `MOONSHOT_API_KEY` |
+
+详细口径见 [docs/DETAIL.md](docs/DETAIL.md)。
+
+## 颜色
+
+按剩余百分比分五档，厂商名保持中性灰：
+
+| 剩余 | 颜色 |
+|---|---|
+| 0-25% | 红 |
+| 25-50% | 橙 |
+| 50-75% | 黄 |
+| 75-91% | 浅绿 |
+| 91-100% | 深绿 |
+
+## 安装
+
+DSH 插件用 `dsh` 命令安装（见 dsh-doc skill 的 plugin-development）：
+
+```bash
+dsh plugin install /path/to/dsh-usage-bar
+```
+
+或把本目录软链/克隆到 DSH profile 的依赖位置，再在 profile 的 `cordis.patch.yml` 里加一行：
+
+```yaml
+- id: usage-bar
+  name: '@local/usage-bar'
+  config: {}
+```
+
+替换已安装的包需要重启 DSH。
+
+## 配置
+
+所有凭据走 DSH 的 credentials 服务 / `~/.dsh/.env`（`Z_AI_API_KEY`、`DEEPSEEK_API_KEY`、
+`MINIMAX_API_KEY`、`MOONSHOT_API_KEY` 等），插件只读不写。
+
+MiniMax 的积分余额只有控制台网页会话能读（开放平台 API 不返回），需要额外提供 Cookie：
+
+```bash
+mkdir -p ~/.dsh/usage-bar
+printf '%s' '你的 Cookie 请求头' > ~/.dsh/usage-bar/minimax-cookie
+chmod 600 ~/.dsh/usage-bar/minimax-cookie
+```
+
+文件优先于环境变量 `MINIMAX_CONSOLE_COOKIE`，改完即时生效，不用重启 DSH。
+
+## 开发
+
+```bash
+npm test        # 会先重建 client.js 再跑 node --test
+npm run build   # 只重建 client.js
+```
+
+- `client-shared.js` 是纯函数（无 import/export），构建时内联进 `client.js`。
+- `client.template.js` + `client-shared.js` → `client.js` 由 `scripts/build-client.mjs` 生成。
+- 宿主侧代码在 `lib/`，改完需要重启 DSH 生效；只改客户端时重建 `client.js` 刷新界面即可。

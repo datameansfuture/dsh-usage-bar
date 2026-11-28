@@ -1,0 +1,5 @@
+# 本插件贡献的挂载层。row id = usage-bar（本插件暂无设置项，config 必须保留空对象）。
+- insert:
+    - id: usage-bar
+      name: '@local/usage-bar'
+      config: {}
