@@ -128,3 +128,78 @@ test("snapshots are JSON-safe and carry no reader or secret", async () => {
   assert.deepEqual(Object.keys(s).sort(), ["balances", "fetchedAt", "key", "status", "windows"]);
   assert.equal(JSON.parse(JSON.stringify(store.all())).length, 1);
 });
+
+// ---- Cookie 端点的随机节流（防官方限流） ----
+
+function throttleHarness(opts = {}) {
+  let t = 1_000_000;
+  const clock = { now: () => t };
+  const store = createStore({ now: clock.now, random: () => 0.5, minIntervalMs: 60_000, timeoutMs: 50, ...opts });
+  return { store, tick: (ms) => { t += ms; } };
+}
+
+test("a throttled entry is skipped until its randomized cooldown elapses", async () => {
+  const { store, tick } = throttleHarness();
+  let n = 0;
+  const read = async () => { n++; return { balances: [], windows: [] }; };
+  const throttle = { minMs: 5 * 60_000, maxMs: 50 * 60_000 };
+  const entries = [{ key: "c:credits", read, throttle }];
+
+  await store.refresh(entries);
+  assert.equal(n, 1);
+
+  tick(4 * 60_000);
+  await store.refresh(entries);
+  assert.equal(n, 1);
+
+  // random()=0.5 → 5min + 0.5*(45min) = 27.5min
+  tick(23 * 60_000);
+  await store.refresh(entries);
+  assert.equal(n, 1, "27 分钟时还没到冷却窗口末尾");
+
+  tick(30_000);
+  await store.refresh(entries);
+  assert.equal(n, 2);
+});
+
+test("a throttled entry that failed is not retried before the cooldown", async () => {
+  const { store, tick } = throttleHarness();
+  let n = 0;
+  const read = async () => { n++; throw new Error("HTTP 429"); };
+  const throttle = { minMs: 5 * 60_000, maxMs: 50 * 60_000 };
+  const entries = [{ key: "c:credits", read, throttle }];
+
+  await store.refresh(entries);
+  assert.equal(store.get("c:credits").status, "error");
+  tick(60_000);
+  await store.refresh(entries);
+  assert.equal(n, 1);
+});
+
+test("cooldown random draw stays inside [minMs, maxMs]", async () => {
+  for (const [draw, expected] of [[0, 5 * 60_000], [1, 50 * 60_000]]) {
+    let t = 0;
+    const store = createStore({ now: () => t, random: () => draw, minIntervalMs: 60_000, timeoutMs: 50 });
+    let n = 0;
+    const read = async () => { n++; return { balances: [], windows: [] }; };
+    const throttle = { minMs: 5 * 60_000, maxMs: 50 * 60_000 };
+    const entries = [{ key: "c:credits", read, throttle }];
+    await store.refresh(entries);
+    t = expected - 1;
+    await store.refresh(entries);
+    assert.equal(n, 1, `draw=${draw} 在到期前不该再打`);
+    t = expected;
+    await store.refresh(entries);
+    assert.equal(n, 2, `draw=${draw} 到期后应该再打`);
+  }
+});
+
+test("force bypasses the throttle", async () => {
+  const { store } = throttleHarness();
+  let n = 0;
+  const read = async () => { n++; return { balances: [], windows: [] }; };
+  const entries = [{ key: "c:credits", read, throttle: { minMs: 5 * 60_000, maxMs: 50 * 60_000 } }];
+  await store.refresh(entries);
+  await store.refresh(entries, { force: true });
+  assert.equal(n, 2);
+});

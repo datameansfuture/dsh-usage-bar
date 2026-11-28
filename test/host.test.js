@@ -234,3 +234,30 @@ test("turn/end schedules a refresh; start/stop are idempotent", async () => {
   bar.stop();
   bar.stop();
 });
+
+test("the cookie-backed credits entry carries a 5~50 minute throttle; others do not", async () => {
+  const { mkdtempSync, writeFileSync, mkdirSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const home = mkdtempSync(join(tmpdir(), "usage-bar-throttle-"));
+  mkdirSync(join(home, "usage-bar"), { recursive: true });
+  writeFileSync(join(home, "usage-bar", "minimax-cookie"), "sid=1\n");
+  const seen = [];
+  const fakeStore = { refresh: async (entries) => { seen.push(entries); }, all: () => [], get: () => undefined };
+  const bar = createUsageBar(fakeCtx(), {
+    ...ISOLATED,
+    dshHome: home,
+    fetch: fakeFetch([]),
+    store: fakeStore,
+  });
+  try {
+    await bar.getState();
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+  const entries = seen[0];
+  const credits = entries.find((e) => e.key === "minimax:credits");
+  const plan = entries.find((e) => e.key === "minimax:plan");
+  assert.deepEqual(credits.throttle, { minMs: 5 * 60_000, maxMs: 50 * 60_000 });
+  assert.equal(plan.throttle, undefined);
+});

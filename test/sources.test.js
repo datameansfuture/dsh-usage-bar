@@ -46,3 +46,11 @@ test("every source lists credential refs, zai first ref is Z_AI_API_KEY", () => 
   assert.equal(sourceOf("zai").refs[0], "Z_AI_API_KEY");
   assert.equal(sourceOf("minimax").refs[0], "MINIMAX_API_KEY");
 });
+
+test("cookie 端点带 5~50 分钟随机冷却窗口，开放平台端点不带", () => {
+  const reqs = sourceOf("minimax").requests("sk-test", "session=abc");
+  const credits = reqs.find((r) => r.key === "minimax:credits");
+  const plan = reqs.find((r) => r.key === "minimax:plan");
+  assert.deepEqual(credits.throttle, { minMs: 5 * 60_000, maxMs: 50 * 60_000 });
+  assert.equal(plan.throttle, undefined);
+});
