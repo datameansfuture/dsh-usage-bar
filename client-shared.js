@@ -120,13 +120,17 @@ function segmentOf(vendor, source, snaps, now) {
   let error;
   for (const s of ready) {
     if (s.stale) { stale = true; error ??= s.error; }
+    // Token Plan 与 Coding Plan 是两个池但读数一致，只显示 Coding Plan 一条
+    if (String(s.key).endsWith(":tokenplan")) continue;
     for (const w of s.windows) {
       const p = windowPart(w.id, w, now);
       plan.push(p);
       tone = worst(tone, p.tone);
     }
     for (const b of s.balances) {
-      const p = balancePart(b, BALANCE_LABEL[vendor]);
+      // 「Credits」是积分余额的标签，只加在积分上（cash 余额不加）
+      const lbl = b.currency === "PTS" ? BALANCE_LABEL[vendor] : undefined;
+      const p = balancePart(b, lbl);
       if (p) { balances.push(p); tone = worst(tone, p.tone); }
     }
   }
