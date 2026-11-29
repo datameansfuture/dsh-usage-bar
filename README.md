@@ -64,13 +64,35 @@ chmod 600 ~/.dsh/usage-bar/minimax-cookie
 （每次重新随机，不是固定间隔）；冷却期内沿用缓存旧值，不重复打接口。
 其余厂商的端点仍按 60 秒最小间隔刷新。
 
+## 手机端（AI-HUB）
+
+桌面那条额度线是**客户端 UI 层**的 slot 注入，AI-HUB 的原生聊天界面是 React Native、不加载第三方
+client bundle，所以在原生界面里看不到本插件。插件因此附带一个**手机扩展页**：
+
+| 项 | 值 |
+|---|---|
+| 扩展目录 | `extensions/usage-quota/`（入口固定 `index.html`） |
+| 扩展 slug | `local.usage-bar.usage-quota` |
+| 宿主路由 | `GET /api/usage-bar/state` → `{sources, snapshots, checkedAt}` |
+| 数据服务 | service `usage-bar`，allow `/api/usage-bar/` |
+
+宿主路由注册在插件自己的 `index.js`（`ctx.inject(["webServer"], …)` + `ctx.webServer.register`），
+扩展页通过 `window.__dshHostFetch("usage-bar", "/api/usage-bar/state")` 取数。
+手机端扩展页浮在对话页卡片里（`placement: "panel"`），配色只用 App 注入的 `--dsh-theme-*`。
+
+**改完要让手机看到新版本**：宿主侧改动（`index.js` / `lib/`）必须完全退出重启 DSH；
+只改了 `package.json` 里的声明不会触发模块重载，也要等重组或重启。重启后在手机扩展页下拉刷新，
+安装「额度一览」并同意「读取电脑数据」权限。
+
 ## 开发
 
 ```bash
-npm test        # 会先重建 client.js 再跑 node --test
-npm run build   # 只重建 client.js
+npm test        # 会先重建 client.js 与 extensions/usage-quota/shared.js 再跑 node --test
+npm run build   # 只重建这两个产物
 ```
 
 - `client-shared.js` 是纯函数（无 import/export），构建时内联进 `client.js`。
 - `client.template.js` + `client-shared.js` → `client.js` 由 `scripts/build-client.mjs` 生成。
+- 同一份 `client-shared.js` 也会生成 `extensions/usage-quota/shared.js`
+  （`window.__usageBarShared`），让手机扩展页与桌面状态条用同一套口径。
 - 宿主侧代码在 `lib/`，改完需要重启 DSH 生效；只改客户端时重建 `client.js` 刷新界面即可。

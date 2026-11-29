@@ -20,7 +20,8 @@
     "icon.svg",
     "locale/en.json",
     "locale/zh.json",
-    "docs/DETAIL.md"
+    "docs/DETAIL.md",
+    "extensions"
   ],
   "scripts": {
     "build": "node scripts/build-client.mjs",
@@ -36,5 +37,12 @@
         "@deepseek-ai/dsh-client-ui-conversation"
       ]
     }
-  }
+  },
+  "dshMobileExtensions": "extensions",
+  "dshMobileDataServices": [
+    {
+      "service": "usage-bar",
+      "allow": ["/api/usage-bar/"]
+    }
+  ]
 }

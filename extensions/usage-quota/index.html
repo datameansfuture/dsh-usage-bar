@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>额度一览</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        margin: 0;
+        padding: 12px 16px max(16px, env(safe-area-inset-bottom));
+        background: var(--dsh-theme-background, transparent);
+        color: var(--dsh-theme-text, inherit);
+        font: 14px/1.5 -apple-system, "PingFang SC", "Helvetica Neue", sans-serif;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .spacer {
+        flex: 1;
+      }
+      button {
+        font: inherit;
+        color: var(--dsh-theme-text-secondary, inherit);
+        background: var(--dsh-theme-surface, transparent);
+        border: 1px solid var(--dsh-theme-border, currentColor);
+        border-radius: 8px;
+        padding: 4px 10px;
+      }
+      .row {
+        padding: 8px 0;
+        border-top: 1px solid var(--dsh-theme-border, currentColor);
+      }
+      .row:first-of-type {
+        border-top: none;
+      }
+      .vendor {
+        font-weight: 600;
+        margin-right: 2px;
+      }
+      .part {
+        color: var(--dsh-theme-text-secondary, inherit);
+      }
+      .tone-neutral {
+        color: var(--dsh-theme-text-secondary, inherit);
+      }
+      .tone-green,
+      .tone-lightgreen {
+        color: var(--dsh-theme-text-secondary, inherit);
+      }
+      .tone-yellow,
+      .tone-orange {
+        color: var(--dsh-theme-primary, inherit);
+      }
+      .tone-red,
+      .tone-err {
+        color: var(--dsh-theme-danger, inherit);
+      }
+      .sep {
+        color: var(--dsh-theme-text-muted, inherit);
+        padding: 0 4px;
+      }
+      .meta {
+        margin-top: 10px;
+        font-size: 12px;
+        color: var(--dsh-theme-text-muted, inherit);
+      }
+      .error {
+        color: var(--dsh-theme-danger, inherit);
+        padding: 8px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>额度一览</h1>
+      <div class="spacer"></div>
+      <button id="refresh" type="button">刷新</button>
+      <button id="close" type="button">关闭</button>
+    </header>
+    <div id="body"></div>
+    <div class="meta" id="meta"></div>
+
+    <script src="shared.js"></script>
+    <script>
+      (function () {
+        var SERVICE = "usage-bar";
+        var PATH = "/api/usage-bar/state";
+        var POLL_MS = 60_000;
+
+        var body = document.getElementById("body");
+        var meta = document.getElementById("meta");
+        var timer = null;
+
+        function el(tag, cls, text) {
+          var node = document.createElement(tag);
+          if (cls) node.className = cls;
+          if (text !== undefined && text !== null) node.textContent = text;
+          return node;
+        }
+
+        // 手机 App 只会注入 --dsh-theme-* 这一套变量，没有绿/黄/橙的语义色，
+        // 所以五档配色在这里映射成：正常=次要文字、警戒=主色、超限=危险色。
+        function toneClass(tone) {
+          return "part tone-" + (tone || "neutral");
+        }
+
+        function render(view) {
+          body.textContent = "";
+          var shared = window.__usageBarShared;
+          if (!shared) {
+            body.appendChild(el("div", "error", "展示逻辑加载失败"));
+            return;
+          }
+          var segments = shared.segmentsOf(view, Date.now());
+          if (!segments.length) {
+            body.appendChild(el("div", "error", "暂无读数"));
+            return;
+          }
+          segments.forEach(function (seg) {
+            var row = el("div", "row");
+            row.appendChild(el("span", "vendor", seg.label));
+            seg.parts.forEach(function (part, i) {
+              // 厂商名与第一段之间用 seg.sep（余额独占一段时是空格），其余用 " · "
+              if (i > 0) row.appendChild(el("span", "sep", " · "));
+              else row.appendChild(el("span", "sep", seg.sep));
+              row.appendChild(el("span", toneClass(part.tone), part.text));
+            });
+            body.appendChild(row);
+          });
+          var checked = view && view.checkedAt ? new Date(view.checkedAt) : null;
+          meta.textContent = checked
+            ? "更新于 " + checked.toLocaleTimeString("zh-CN", { hour12: false }) + (seg_stale(segments) ? " · 数据可能已过期" : "")
+            : "";
+        }
+
+        function seg_stale(segments) {
+          return segments.some(function (s) {
+            return s.stale || s.error;
+          });
+        }
+
+        function fail(message) {
+          body.textContent = "";
+          body.appendChild(el("div", "error", message));
+          meta.textContent = "";
+        }
+
+        function load() {
+          if (typeof window.__dshHostFetch !== "function") {
+            fail("本扩展未获得读取电脑数据的权限");
+            return;
+          }
+          window.__dshHostFetch(SERVICE, PATH, { method: "GET" }).then(function (res) {
+            // 失败也是一份 Response：.ok 为 false，正文可能是 {code: ...} 信封。
+            if (!res || res.ok === false) {
+              return res
+                .text()
+                .then(function (text) {
+                  var code = "";
+                  try {
+                    code = JSON.parse(text).code || "";
+                  } catch (err) {
+                    code = "";
+                  }
+                  fail(code ? "读取失败：" + code : "读取失败");
+                })
+                .catch(function () {
+                  fail("读取失败");
+                });
+            }
+            return res.json().then(render);
+          });
+        }
+
+        function start() {
+          load();
+          if (timer) clearInterval(timer);
+          timer = setInterval(load, POLL_MS);
+        }
+
+        document.getElementById("refresh").addEventListener("click", function () {
+          load();
+        });
+        document.getElementById("close").addEventListener("click", function () {
+          if (window.ReactNativeWebView) {
+            window.ReactNativeWebView.postMessage(JSON.stringify({ kind: "close" }));
+          }
+        });
+
+        start();
+      })();
+    </script>
+  </body>
+</html>

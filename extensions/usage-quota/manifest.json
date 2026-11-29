@@ -1,0 +1,16 @@
+{
+  "name": "额度一览",
+  "version": "1.0.0",
+  "apiVersion": "1",
+  "description": "在手机端查看 MiniMax / GLM / DeepSeek / Kimi 的官方额度与余额。",
+  "capabilities": ["content.read", "host.data"],
+  "hostData": {
+    "service": "usage-bar",
+    "match": ["/api/usage-bar/"]
+  },
+  "placement": "panel",
+  "entry": {
+    "name": "额度",
+    "slot": "last"
+  }
+}
