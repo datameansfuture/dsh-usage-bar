@@ -22,10 +22,21 @@ function json(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
+// 拿鉴权服务。ctx.get 找不到时可能抛异常，两种取法都试一遍。
+function connectionOf(ctx) {
+  try {
+    const found = ctx.get("connection");
+    if (found) return found;
+  } catch (err) {
+    // 忽略，走下面的兜底
+  }
+  return Reflect.get(ctx, "connection");
+}
+
 // 宿主不会替插件路由鉴权，每个请求自己走一遍 Host/Origin 与登录凭证检查；
 // 拿不到鉴权服务时一律拒绝（fail-closed）。
 function requestRejection(ctx, req) {
-  const connection = ctx.get("connection");
+  const connection = connectionOf(ctx);
   if (typeof connection?.requestRejection !== "function") return 403;
   return connection.requestRejection({ headers: req.headers });
 }

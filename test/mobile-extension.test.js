@@ -104,6 +104,27 @@ test("host route rejects unauthenticated callers and unknown subpaths", async ()
   assert.deepEqual(JSON.parse(missing.body), { error: "not-found" });
 });
 
+test("host route fails closed when the connection service is unavailable", async () => {
+  // ctx.get 抛异常 / 取不到鉴权服务时，一律 403，不能放行
+  const ctx = fakeContext().ctx;
+  ctx.get = () => {
+    throw new Error("no such service");
+  };
+  plugin.apply(ctx);
+  const handler = ctx.handlers && ctx.handlers[0];
+  assert.ok(handler);
+  const registered = [];
+  ctx.inject = (names, fn) =>
+    fn({
+      effect: (f) => f(),
+      webServer: { register: (spec) => registered.push(spec) },
+    });
+  plugin.apply(ctx);
+  const res = fakeRes();
+  await registered[0].handler({ url: "/api/usage-bar/state", headers: {} }, res);
+  assert.equal(res.statusCode, 403);
+});
+
 test("package.json declares the mobile extension and a data service covering the host route", () => {
   assert.equal(PKG.dshMobileExtensions, "extensions");
   const services = PKG.dshMobileDataServices;
