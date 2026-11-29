@@ -80,9 +80,13 @@ client bundle，所以在原生界面里看不到本插件。插件因此附带�
 扩展页通过 `window.__dshHostFetch("usage-bar", "/api/usage-bar/state")` 取数。
 手机端扩展页浮在对话页卡片里（`placement: "panel"`），配色只用 App 注入的 `--dsh-theme-*`。
 
-**改完要让手机看到新版本**：宿主侧改动（`index.js` / `lib/`）必须完全退出重启 DSH；
-只改了 `package.json` 里的声明不会触发模块重载，也要等重组或重启。重启后在手机扩展页下拉刷新，
-安装「额度一览」并同意「读取电脑数据」权限。
+**改完要让手机看到新版本**：
+- 宿主侧（`index.js` / `lib/`）改动**由 DSH 的插件热加载生效**，实测无需重启
+  （2026-11-29 12:38：宿主进程 01:23 启动，12:06 改的 `index.js` 已在 64131/64132/64133 上
+  以本插件的响应形状应答）。若发现没生效，完全退出重启 DSH 再试。
+- 只改了 `package.json` 里的声明**不会**触发模块重载，要等 profile 重组或重启。
+- 改完在手机扩展页下拉刷新 → 安装「额度一览」→ 同意「读取电脑数据」权限。
+  扩展页的声明是「装的那一刻」定死的，事后补声明要抬 `version` 让用户重装。
 
 ## 开发
 
@@ -95,4 +99,4 @@ npm run build   # 只重建这两个产物
 - `client.template.js` + `client-shared.js` → `client.js` 由 `scripts/build-client.mjs` 生成。
 - 同一份 `client-shared.js` 也会生成 `extensions/usage-quota/shared.js`
   （`window.__usageBarShared`），让手机扩展页与桌面状态条用同一套口径。
-- 宿主侧代码在 `lib/`，改完需要重启 DSH 生效；只改客户端时重建 `client.js` 刷新界面即可。
+- 宿主侧代码在 `lib/`，改完由插件热加载生效（必要时重启 DSH）；只改客户端时重建 `client.js` 刷新界面即可。
