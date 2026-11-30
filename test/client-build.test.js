@@ -337,11 +337,12 @@ test("dashboard tab renders one card per vendor once the remote answers", async 
     const service = { getState: async () => ({ ok: true, value: view }) };
     const { byName, harness } = mount({ service });
     const tab = byName["plugins.tab"];
-    // 远端服务就绪前：只有标题和空态
+    // 远端服务就绪前：只有标题和加载态（不能误报「没有启用任何厂商」）
     const first = harness.render(tab.component({}));
     const flatFirst = texts(first);
     assert.ok(flatFirst.includes("额度看板"), flatFirst.join("|"));
-    assert.ok(flatFirst.includes("没有启用任何厂商"), flatFirst.join("|"));
+    assert.ok(flatFirst.includes("加载中…"), flatFirst.join("|"));
+    assert.ok(!flatFirst.includes("没有启用任何厂商"), flatFirst.join("|"));
     // 轮询到服务就绪后重新取数
     timers.tick();
     const out = await settle(harness, tab.component({}));
@@ -358,6 +359,25 @@ test("dashboard tab renders one card per vendor once the remote answers", async 
     };
     walk(out);
     assert.ok(widths.includes("45%"), widths.join(","));
+  } finally {
+    timers.restore();
+  }
+});
+
+test("dashboard tab says no vendor only after the remote actually answered empty", async () => {
+  const timers = installFakeTimers();
+  try {
+    const view = { sources: [], snapshots: [], checkedAt: 5 };
+    const service = { getState: async () => ({ ok: true, value: view }) };
+    const { byName, harness } = mount({ service });
+    const tab = byName["plugins.tab"];
+    // 先渲染一次让 useRemoteReady 排上轮询，再 tick 让它发现服务已就绪
+    harness.render(tab.component({}));
+    timers.tick();
+    const out = await settle(harness, tab.component({}));
+    const flat = texts(out);
+    assert.ok(flat.includes("没有启用任何厂商"), flat.join("|"));
+    assert.ok(!flat.includes("加载中…"), flat.join("|"));
   } finally {
     timers.restore();
   }

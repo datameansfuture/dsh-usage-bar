@@ -112,6 +112,7 @@ window.__ModuleLoader__.load({
         invalidJson: "JSON 解析失败",
         issues: "问题",
         noVendors: "没有启用任何厂商",
+        loading: "加载中…",
         updated: "更新于",
         stale: "（数据过期）",
         balance: "余额",
@@ -144,6 +145,7 @@ window.__ModuleLoader__.load({
         invalidJson: "Invalid JSON",
         issues: "Issues",
         noVendors: "No vendor is enabled",
+        loading: "Loading…",
         updated: "Updated",
         stale: "(stale)",
         balance: "Balance",
@@ -432,7 +434,10 @@ window.__ModuleLoader__.load({
         children.push(h("div", { key: "err", style: { color: COLOR.err } }, error));
       }
       if (rows.length === 0) {
-        children.push(h("div", { key: "empty", style: PANEL.dim }, translate("noVendors")));
+        // 首次取数还没回来时不要报「没有启用任何厂商」——那是误导。
+        // 只有拿到过视图、且视图里确实一家厂商都没有，才是真的空。
+        children.push(h("div", { key: "empty", style: PANEL.dim },
+          view === undefined && !error ? translate("loading") : translate("noVendors")));
       }
       rows.forEach((row) => {
         const card = [];
@@ -561,7 +566,10 @@ window.__ModuleLoader__.load({
 
       children.push(h("div", { key: "v", style: PANEL.card }, [
         h("div", { key: "vt", style: { ...PANEL.title, marginBottom: "8px" } }, translate("vendors")),
-        ...vendors.map((v) => {
+        ...(vendors.length === 0
+          ? [h("div", { key: "none", style: PANEL.dim },
+              settings === undefined ? translate("loading") : translate("noVendors"))]
+          : vendors.map((v) => {
           const disabled = v.disabled === true;
           return h("div", { key: v.id, style: { ...PANEL.row, marginBottom: "6px" } }, [
             h("span", { key: "n", style: { minWidth: "120px" } }, v.label ?? v.id),
@@ -575,7 +583,7 @@ window.__ModuleLoader__.load({
               onClick: () => toggleVendor(v.id),
             }, disabled ? translate("enable") : translate("disable")),
           ]);
-        }),
+        })),
       ]));
 
       children.push(h("div", { key: "c", style: PANEL.card }, [
