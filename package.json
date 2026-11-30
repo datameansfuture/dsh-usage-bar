@@ -4,6 +4,15 @@
   "description": "DeepSeek Harness plugin: show official DeepSeek / MiniMax / GLM / Kimi quota and balance side by side at the end of the composer",
   "type": "module",
   "license": "MIT",
+  "author": "datameansfuture",
+  "homepage": "https://github.com/datameansfuture/dsh-usage-bar",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/datameansfuture/dsh-usage-bar.git"
+  },
+  "bugs": {
+    "url": "https://github.com/datameansfuture/dsh-usage-bar/issues"
+  },
   "keywords": [
     "deepseek-harness",
     "dsh",
@@ -32,7 +41,7 @@
     "icon.svg",
     "locale/en.json",
     "locale/zh.json",
-    "docs/DETAIL.md",
+    "docs",
     "extensions"
   ],
   "scripts": {

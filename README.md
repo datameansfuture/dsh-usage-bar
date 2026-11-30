@@ -1,41 +1,70 @@
 # dsh-usage-bar
 
-DeepSeek Harness 插件：在会话末尾并排显示各家的官方额度与余额。
+DeepSeek Harness plugin: shows the official quota and balance of DeepSeek, MiniMax, GLM and
+Kimi side by side at the end of every conversation.
 
 ```
 MiniMax · 5h 55% (4h38m) · Credits 81万｜GLM · 5h 91% (1h05m) · 7d 81%｜DeepSeek ¥69.41｜Kimi ¥65.00
 ```
 
-| 厂商 | 显示内容 | 端点 | 凭据 |
+![Preview](docs/preview.svg)
+
+It reads each vendor's own official quota or balance endpoint — no proxy, no shared pool, no
+change to your model routing. Credentials are read from the Harness credentials service and
+`~/.dsh/.env`; the plugin never writes them back.
+
+## What it shows
+
+| Vendor | Shown | Endpoint | Credential |
 |---|---|---|---|
-| DeepSeek | 账号余额（已登录时）；否则 API Key 余额 | Harness 账号服务 / `api.deepseek.com/user/balance` | 登录账号 / `DEEPSEEK_API_KEY` |
-| MiniMax | Coding Plan 5h 窗已用、积分余额（Credits，以万为单位） | `api.minimaxi.com/v1/api/openplatform/coding_plan/remains`、`api.minimaxi.com/backend/account/token_plan_credit` | `MINIMAX_API_KEY` + 控制台 Cookie |
-| GLM | Coding Plan 5h 与周窗已用 | `open.bigmodel.cn/api/monitor/usage/quota/limit` | `Z_AI_API_KEY` 或 `GLM_API_KEY` |
-| Kimi | 按量付费余额 | `api.moonshot.cn/v1/users/me/balance` | `KIMI_API_KEY` 或 `MOONSHOT_API_KEY` |
+| DeepSeek | Account balance when signed in, otherwise API-key balance | Harness account service / `api.deepseek.com/user/balance` | Signed-in account / `DEEPSEEK_API_KEY` |
+| MiniMax | Coding Plan 5h window usage, plus credit balance | `api.minimaxi.com/v1/api/openplatform/coding_plan/remains`, `api.minimaxi.com/backend/account/token_plan_credit` | `MINIMAX_API_KEY` + console cookie |
+| GLM | Coding Plan 5h and weekly window usage | `open.bigmodel.cn/api/monitor/usage/quota/limit` | `Z_AI_API_KEY` or `GLM_API_KEY` |
+| Kimi | Pay-as-you-go balance | `api.moonshot.cn/v1/users/me/balance` | `KIMI_API_KEY` or `MOONSHOT_API_KEY` |
 
-详细口径见 [docs/DETAIL.md](docs/DETAIL.md)。
+The order is fixed: **MiniMax → GLM → DeepSeek → Kimi**. It does not follow the model you are
+currently talking to, and it never highlights the current vendor.
 
-## 颜色
+## Colour bands
 
-百分比全部显示「已用」，颜色随已用升高而变红，厂商名保持中性灰加粗：
+Every percentage is the **used** share of the window (`100 - remaining`), and the colour
+escalates as it grows:
 
-| 已用 | 颜色 |
+| Used | Colour |
 |---|---|
-| 0-25% | 深绿 |
-| 25-50% | 浅绿 |
-| 50-75% | 黄 |
-| 75-91% | 橙 |
-| 91-100% | 红 |
+| 0–25% | deep green |
+| 25–50% | light green |
+| 50–75% | yellow |
+| 75–91% | amber |
+| 91–100% | red |
 
-## 安装
+Vendor names stay neutral grey. Balances are not percentages, so they are not banded — only a
+zero balance turns red. When a request fails but a previous value exists, the stale value is
+shown dimmed; when every vendor fails, the vendor shows as `Vendor !`.
 
-DSH 插件用 `dsh` 命令安装（见 dsh-doc skill 的 plugin-development）：
+## Where the numbers come from
+
+- **Usage windows.** The GLM endpoint returns the remaining share, so the bar shows `100 -
+  remaining`. MiniMax has no weekly limit when `current_weekly_status` is `3`, and the weekly
+  window is then hidden.
+- **MiniMax credits.** The credit balance only exists in the console session — the open-platform
+  API does not return it. It comes from `GET /backend/account/token_plan_credit`, field
+  `balance_breakdown.total_balance` (falling back to `remaining_credits`, then to the sum of
+  `buckets[].balance`), and is displayed in ten-thousands (`810000` → `81万`). Without a console
+  cookie this row is simply not shown.
+- **Token Plan vs Coding Plan.** They are separate pools but report the same numbers, so only the
+  Coding Plan row is shown.
+
+## Install
+
+Install the plugin into a Harness profile with the `dsh` CLI:
 
 ```bash
 dsh plugin install /path/to/dsh-usage-bar
 ```
 
-或把本目录软链/克隆到 DSH profile 的依赖位置，再在 profile 的 `cordis.patch.yml` 里加一行：
+Or clone the repository into the profile's dependency location and add one line to the profile's
+`cordis.patch.yml`:
 
 ```yaml
 - id: usage-bar
@@ -43,60 +72,93 @@ dsh plugin install /path/to/dsh-usage-bar
   config: {}
 ```
 
-替换已安装的包需要重启 DSH。
+Replacing an already-installed package needs a DSH restart to load the new module generation.
 
-## 配置
+## Configuration
 
-所有凭据走 DSH 的 credentials 服务 / `~/.dsh/.env`（`Z_AI_API_KEY`、`DEEPSEEK_API_KEY`、
-`MINIMAX_API_KEY`、`MOONSHOT_API_KEY` 等），插件只读不写。
+All credentials come from the Harness credentials service or `~/.dsh/.env` (`Z_AI_API_KEY`,
+`DEEPSEEK_API_KEY`, `MINIMAX_API_KEY`, `MOONSHOT_API_KEY`, …). The plugin only reads them.
 
-MiniMax 的积分余额只有控制台网页会话能读（开放平台 API 不返回），需要额外提供 Cookie：
+The MiniMax credit balance needs the console web-session cookie in addition:
 
 ```bash
 mkdir -p ~/.dsh/usage-bar
-printf '%s' '你的 Cookie 请求头' > ~/.dsh/usage-bar/minimax-cookie
+printf '%s' 'your Cookie request header' > ~/.dsh/usage-bar/minimax-cookie
 chmod 600 ~/.dsh/usage-bar/minimax-cookie
 ```
 
-文件优先于环境变量 `MINIMAX_CONSOLE_COOKIE`，改完即时生效，不用重启 DSH。
+The file takes precedence over the `MINIMAX_CONSOLE_COOKIE` environment variable, and changes take
+effect immediately without restarting DSH.
 
-积分端点带 Cookie，容易撞官方频率限制，所以插件给它单独加了**随机 5–50 分钟**的冷却窗口
-（每次重新随机，不是固定间隔）；冷却期内沿用缓存旧值，不重复打接口。
-其余厂商的端点仍按 60 秒最小间隔刷新。
+Console endpoints are rate-limited harder than the open-platform APIs, so that one request gets
+its own **random 5–50 minute** cooldown (re-randomised every time, never a fixed interval). While
+the cooldown is active the cached value is reused. Every other vendor endpoint refreshes at a
+60-second minimum interval.
 
-## 手机端（AI-HUB）
+### Vendors page
 
-桌面那条额度线是**客户端 UI 层**的 slot 注入，AI-HUB 的原生聊天界面是 React Native、不加载第三方
-client bundle，所以在原生界面里看不到本插件。插件因此附带一个**手机扩展页**：
+The plugin registers two extra surfaces in the Harness UI:
 
-| 项 | 值 |
-|---|---|
-| 扩展目录 | `extensions/usage-quota/`（入口固定 `index.html`） |
-| 扩展 slug | `local.usage-bar.usage-quota` |
-| 宿主路由 | `GET /api/usage-bar/state` → `{sources, snapshots, checkedAt}` |
-| 数据服务 | service `usage-bar`，allow `/api/usage-bar/` |
+- **Quota dashboard** — a tab in the plugin manager, one card per vendor with a bar per window.
+- **Settings** — a page on this plugin's entry in the plugin manager, where each built-in vendor
+  can be enabled or disabled and custom vendors can be added as JSON.
 
-宿主路由注册在插件自己的 `index.js`（`ctx.inject(["webServer"], …)` + `ctx.webServer.register`），
-扩展页通过 `window.__dshHostFetch("usage-bar", "/api/usage-bar/state")` 取数。
-手机端扩展页浮在对话页卡片里（`placement: "panel"`），配色只用 App 注入的 `--dsh-theme-*`。
+Custom vendors are declarative. Each one needs an `id`, a `label`, the credential names to read
+(`refs`) and at least one request:
 
-**改完要让手机看到新版本**：
-- 宿主侧（`index.js` / `lib/`）改动**由 DSH 的插件热加载生效**，实测无需重启
-  （2026-11-29 12:38：宿主进程 01:23 启动，12:06 改的 `index.js` 已在 64131/64132/64133 上
-  以本插件的响应形状应答）。若发现没生效，完全退出重启 DSH 再试。
-- 只改了 `package.json` 里的声明**不会**触发模块重载，要等 profile 重组或重启。
-- 改完在手机扩展页下拉刷新 → 安装「额度一览」→ 同意「读取电脑数据」权限。
-  扩展页的声明是「装的那一刻」定死的，事后补声明要抬 `version` 让用户重装。
-
-## 开发
-
-```bash
-npm test        # 会先重建 client.js 与 extensions/usage-quota/shared.js 再跑 node --test
-npm run build   # 只重建这两个产物
+```json
+{
+  "id": "myco",
+  "label": "MyCo",
+  "refs": ["MYCO_API_KEY"],
+  "requests": [
+    {
+      "key": "balance",
+      "url": "https://api.myco.example/v1/balance",
+      "auth": { "type": "bearer" },
+      "parser": { "kind": "balance", "path": "data.balance", "currency": "CNY" }
+    }
+  ]
+}
 ```
 
-- `client-shared.js` 是纯函数（无 import/export），构建时内联进 `client.js`。
-- `client.template.js` + `client-shared.js` → `client.js` 由 `scripts/build-client.mjs` 生成。
-- 同一份 `client-shared.js` 也会生成 `extensions/usage-quota/shared.js`
-  （`window.__usageBarShared`），让手机扩展页与桌面状态条用同一套口径。
-- 宿主侧代码在 `lib/`，改完由插件热加载生效（必要时重启 DSH）；只改客户端时重建 `client.js` 刷新界面即可。
+`auth` is one of `bearer`, `raw` (the key is sent as-is in `Authorization`), `header` (a custom
+header plus optional prefix) or `cookie`. `parser` is either the name of a built-in parser or an
+object describing where to read the numbers (`kind`, `path`, `currency`, and the field names for
+windowed quotas). Settings live in `~/.dsh/usage-bar/settings.json` and are also editable by hand.
+
+## Mobile app (AI-HUB)
+
+The composer bar is a **client UI slot** injection. The AI-HUB native chat screen is React
+Native and does not load third-party client bundles, so the bar is not visible there. The plugin
+therefore ships a **mobile extension page**:
+
+| Item | Value |
+|---|---|
+| Extension directory | `extensions/usage-quota/` (entry point is always `index.html`) |
+| Extension slug | `local.usage-bar.usage-quota` |
+| Host route | `GET /api/usage-bar/state` → `{sources, snapshots, checkedAt}` |
+| Data service | service `usage-bar`, allows `/api/usage-bar/` |
+
+The host route is registered in the plugin's own `index.js` (`ctx.inject(["webServer"], …)` plus
+`ctx.webServer.register`); the extension page fetches through
+`window.__dshHostFetch("usage-bar", "/api/usage-bar/state")`.
+
+## Development
+
+```bash
+npm test        # rebuilds client.js and extensions/usage-quota/shared.js, then runs node --test
+npm run build   # only rebuilds those two artefacts
+```
+
+- `client-shared.js` holds pure functions (no import/export) and is inlined into `client.js` at
+  build time.
+- `client.template.js` + `client-shared.js` → `client.js` is produced by `scripts/build-client.mjs`.
+- The same `client-shared.js` also produces `extensions/usage-quota/shared.js`
+  (`window.__usageBarShared`), so the mobile page and the composer bar share one set of rules.
+- Host code lives in `lib/`. Changes there are picked up by the plugin hot-reload (restart DSH if
+  they do not apply); client-only changes need `npm run build` and a UI refresh.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

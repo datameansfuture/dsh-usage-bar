@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "Official quota bar",
-    "description": "Shows DeepSeek / MiniMax / GLM / Kimi official quota and balance side by side at the end of the conversation, coloured in five bands by remaining percentage"
+    "description": "Shows the official DeepSeek, MiniMax, GLM and Kimi quota and balance side by side at the end of every conversation, plus a quota dashboard and a vendor settings page.",
+    "detail": "docs/DETAIL.md"
   }
 }
