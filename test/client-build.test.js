@@ -374,8 +374,9 @@ test("settings page renders vendor rows, a custom-vendor editor and credential s
           settings: { disabledVendors: ["deepseek"], customVendors: [] },
           issues: ["custom vendor 缺少 url"],
           vendors: [
-            { id: "zai", label: "GLM", custom: false, refs: ["Z_AI_API_KEY"], requests: [{ key: "plan", url: "https://open.bigmodel.cn" }] },
-            { id: "myco", label: "MyCo", custom: true, refs: [], requests: [{ key: "quota", url: "https://example.com" }] },
+            { id: "zai", label: "GLM", custom: false, disabled: false, refs: ["Z_AI_API_KEY"], requests: [{ key: "plan", url: "https://open.bigmodel.cn" }] },
+            { id: "myco", label: "MyCo", custom: true, disabled: false, refs: [], requests: [{ key: "quota", url: "https://example.com" }] },
+            { id: "deepseek", label: "DeepSeek", custom: false, disabled: true, refs: [], requests: [{ key: "balance", url: "https://api.deepseek.com" }] },
           ],
         },
       }),
@@ -399,9 +400,32 @@ test("settings page renders vendor rows, a custom-vendor editor and credential s
     assert.ok(flat.includes("Z_AI_API_KEY"), flat.join("|"));
     assert.ok(flat.includes("已配置"), flat.join("|"));
     assert.ok(flat.includes("custom vendor 缺少 url"), flat.join("|"));
+    // 厂商行同时给出当前状态与可点的动作：启用的显示「已启用」+「停用」，
+    // 被 disabledVendors 停用的显示「已停用」+「启用」。
+    assert.ok(flat.includes("已启用"), flat.join("|"));
+    assert.ok(flat.includes("已停用"), flat.join("|"));
+    assert.ok(flat.includes("停用"), flat.join("|"));
+    assert.ok(flat.includes("启用"), flat.join("|"));
     // 有 textarea 供填写自定义厂商 JSON
     assert.ok(JSON.stringify(out).includes("textarea"), "expected a textarea editor");
     assert.ok(saved.length === 0, "no save should happen on render");
+
+    // 点「停用」会把该厂商写进 disabledVendors，再点「启用」会移出来
+    const buttons = [];
+    const collect = (node) => {
+      if (!node || typeof node !== "object") return;
+      if (Array.isArray(node)) { node.forEach(collect); return; }
+      if (node.type === "button" && typeof node.props?.onClick === "function") buttons.push(node);
+      if (node.children) collect(node.children);
+    };
+    collect(out);
+    const disableBtn = buttons.find((b) => texts(b)[0] === "停用");
+    assert.ok(disableBtn, "expected a disable button");
+    disableBtn.props.onClick();
+    await settle(harness, config.component({ view: "page" }));
+    assert.ok(saved.length === 1, `expected one save, got ${saved.length}`);
+    assert.ok(saved[0].disabledVendors.includes("zai"), JSON.stringify(saved[0]));
+    assert.ok(!saved[0].disabledVendors.includes("myco"), JSON.stringify(saved[0]));
   } finally {
     timers.restore();
   }

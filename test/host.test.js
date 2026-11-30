@@ -257,7 +257,9 @@ test("getSettings exposes the vendor roster without secrets; saveSettings persis
 
     const saved = await bar.saveSettings({ disabledVendors: ["kimi"], customVendors: [] });
     assert.deepEqual(saved.settings.disabledVendors, ["kimi"]);
-    assert.deepEqual(saved.vendors.map((v) => v.id), ["deepseek", "minimax", "zai"]);
+    // 设置页要能看见被停用的厂商，否则停用后没有 UI 能再启用回来
+    assert.deepEqual(saved.vendors.map((v) => v.id), ["deepseek", "minimax", "zai", "kimi"]);
+    assert.deepEqual(saved.vendors.map((v) => v.disabled), [false, false, false, true]);
     assert.ok(saved.path.endsWith("usage-bar/settings.json"));
 
     // 保存后立即生效：kimi 不再被打
@@ -265,6 +267,9 @@ test("getSettings exposes the vendor roster without secrets; saveSettings persis
     const state = await bar.getState(true);
     assert.deepEqual(state.sources.map((s) => s.id), ["deepseek", "minimax", "zai"]);
     assert.ok(!log.some((l) => l.url.includes("moonshot")));
+    // 但凭据面板仍列出 kimi 的 ref
+    const creds = await bar.describeCredentials();
+    assert.ok(creds.some((c) => c.ref === "KIMI_API_KEY" && c.source === "kimi"));
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

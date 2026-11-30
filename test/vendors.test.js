@@ -6,6 +6,7 @@ import {
   COOKIE_THROTTLE,
   headersFor,
   mergeVendors,
+  listVendors,
   normalizeCustomVendor,
   secretFor,
 } from "../lib/vendors.js";
@@ -87,6 +88,16 @@ test("mergeVendors drops disabled builtins and keeps custom ones, collecting iss
   assert.equal(issues.length, 2);
   assert.match(issues[0], /conflicts with builtin/);
   assert.match(issues[1], /duplicate vendor id/);
+});
+
+test("listVendors keeps disabled builtins visible with a disabled flag", () => {
+  const { vendors, issues } = listVendors({
+    disabledVendors: ["kimi", "zai"],
+    customVendors: [{ id: "acme", requests: [{ key: "b", url: "https://a.dev" }] }],
+  });
+  assert.deepEqual(vendors.map((v) => v.id), ["deepseek", "minimax", "zai", "kimi", "acme"]);
+  assert.deepEqual(vendors.map((v) => v.disabled), [false, false, true, true, false]);
+  assert.equal(issues.length, 0);
 });
 
 test("headersFor builds each auth shape and secretFor matches the used credential", () => {

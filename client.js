@@ -324,6 +324,10 @@ return {
         vendors: "厂商",
         enabled: "启用",
         disabled: "已停用",
+        enable: "启用",
+        disable: "停用",
+        on: "已启用",
+        off: "已停用",
         custom: "自定义",
         builtIn: "内置",
         requests: "端点",
@@ -352,6 +356,10 @@ return {
         vendors: "Vendors",
         enabled: "Enabled",
         disabled: "Disabled",
+        enable: "Enable",
+        disable: "Disable",
+        on: "Enabled",
+        off: "Disabled",
         custom: "Custom",
         builtIn: "Built-in",
         requests: "Endpoints",
@@ -781,17 +789,18 @@ return {
       children.push(h("div", { key: "v", style: PANEL.card }, [
         h("div", { key: "vt", style: { ...PANEL.title, marginBottom: "8px" } }, translate("vendors")),
         ...vendors.map((v) => {
-          const disabled = (settings?.disabledVendors ?? []).includes(v.id);
+          const disabled = v.disabled === true;
           return h("div", { key: v.id, style: { ...PANEL.row, marginBottom: "6px" } }, [
             h("span", { key: "n", style: { minWidth: "120px" } }, v.label ?? v.id),
             h("span", { key: "k", style: PANEL.dim }, v.custom ? translate("custom") : translate("builtIn")),
             h("span", { key: "r", style: PANEL.dim }, (v.requests ?? []).map((r) => r.key).join(", ")),
+            h("span", { key: "s", style: PANEL.dim }, disabled ? translate("off") : translate("on")),
             h("button", {
               key: "b",
               style: PANEL.button,
               disabled: busy,
               onClick: () => toggleVendor(v.id),
-            }, disabled ? translate("enabled") : translate("disabled")),
+            }, disabled ? translate("enable") : translate("disable")),
           ]);
         }),
       ]));
