@@ -1,9 +1,21 @@
 {
-  "name": "@local/usage-bar",
-  "version": "0.1.0",
-  "private": true,
+  "name": "dsh-usage-bar",
+  "version": "0.2.0",
+  "description": "DeepSeek Harness plugin: show official DeepSeek / MiniMax / GLM / Kimi quota and balance side by side at the end of the composer",
   "type": "module",
-  "description": "Composer dock line showing official DeepSeek / MiniMax / GLM / Kimi quota and balance side by side",
+  "license": "MIT",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "quota",
+    "usage",
+    "balance",
+    "glm",
+    "minimax",
+    "deepseek",
+    "kimi"
+  ],
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -33,7 +45,7 @@
     "client": {
       "platform": "web",
       "inject": [
-        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-conversation"
       ]
     }

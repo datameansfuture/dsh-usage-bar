@@ -3,17 +3,38 @@ window.__ModuleLoader__.load({
   factory: (require) => {
     const React = require("react");
     const h = React.createElement;
-    const { useState, useEffect } = React;
+    const { useState, useEffect, useCallback } = React;
 
 /*__SHARED__*/
 
-    // 与 lib/host.js 原型上的 remote-methods 标记一一对应；端点 = <namespace>/<method>
-    // 实测：参数 codec 必须是 strict（src-json 只能用于 result），否则 $mount 报
-    // "generated Remote ... field \"force\" has no strict codec"
+    // ─────────────────────────────────────────────────────────────────────────
+    // Remote 契约
+    // 与 lib/host.js 的 UsageBarService 原型方法一一对应；端点 = <namespace>/<method>。
+    // 两条硬规则（照 dsh-api-gateway 源码）：
+    //   1. 每个参数的 codec.mode 必须是 "strict"，否则 $mount 报
+    //      "generated Remote ... field \"x\" has no strict codec"。
+    //   2. 参数 wire 名必须等于宿主原型方法的参数名 —— 宿主侧是按方法签名反推
+    //      参数的（methodParameterNames），名字对不上，宿主会当成多传/少传参数
+    //      直接报 gateway/arguments-invalid。
+    //      getState(force) / describeCredentials() / getSettings() / saveSettings(settings)
+    // ─────────────────────────────────────────────────────────────────────────
     const forceCodec = {
       mode: "strict",
       typeSymbol: "__PKG__#Force",
       create: () => ({ parse: (value) => (value === undefined ? undefined : value === true) }),
+    };
+    // 设置是开放结构（自定义厂商的 JSON 由用户自己写），codec 只做「是个对象」的校验，
+    // 不裁字段 —— 裁字段会让自定义厂商配置静默丢失。
+    const settingsCodec = {
+      mode: "strict",
+      typeSymbol: "__PKG__#Settings",
+      create: () => ({
+        parse: (value) => {
+          if (value === undefined || value === null) return { disabledVendors: [], customVendors: [] };
+          if (typeof value !== "object" || Array.isArray(value)) throw new Error("settings must be an object");
+          return value;
+        },
+      }),
     };
     const CONTRIBUTION = {
       package: "__PKG__",
@@ -27,11 +48,140 @@ window.__ModuleLoader__.load({
           parameters: [{ name: "force", wire: "force", source: "json", acceptsUndefined: true, codec: forceCodec }],
           result: { mode: "src-json" },
         },
+        {
+          id: "__PKG__#usageBar/describeCredentials",
+          service: "usageBar",
+          namespace: "usageBar",
+          method: "describeCredentials",
+          invocation: { kind: "direct" },
+          parameters: [],
+          result: { mode: "src-json" },
+        },
+        {
+          id: "__PKG__#usageBar/getSettings",
+          service: "usageBar",
+          namespace: "usageBar",
+          method: "getSettings",
+          invocation: { kind: "direct" },
+          parameters: [],
+          result: { mode: "src-json" },
+        },
+        {
+          id: "__PKG__#usageBar/saveSettings",
+          service: "usageBar",
+          namespace: "usageBar",
+          method: "saveSettings",
+          invocation: { kind: "direct" },
+          parameters: [{ name: "settings", wire: "settings", source: "json", codec: settingsCodec }],
+          result: { mode: "src-json" },
+        },
       ],
     };
     const POLL_INTERVAL_MS = 30000;
     const MOUNT_RETRY_MS = 500;
     const inject = ["slots", "remote"];
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 文案：走 Client locale；宿主没装 dsh-client-locale 时退回中文内置文案。
+    // ─────────────────────────────────────────────────────────────────────────
+    const NS = "__PKG__";
+    const DICT = {
+      zh: {
+        tab: "额度看板",
+        config: "额度设置",
+        refresh: "刷新",
+        saving: "保存中…",
+        save: "保存",
+        saved: "已保存",
+        failed: "保存失败",
+        vendors: "厂商",
+        enabled: "启用",
+        disabled: "已停用",
+        custom: "自定义",
+        builtIn: "内置",
+        requests: "端点",
+        credentials: "凭据",
+        configured: "已配置",
+        missing: "未配置",
+        customVendors: "自定义厂商 JSON",
+        customHint: "数组，每项含 id / label / refs / requests；保存后立即生效",
+        invalidJson: "JSON 解析失败",
+        issues: "问题",
+        noVendors: "没有启用任何厂商",
+        updated: "更新于",
+        stale: "（数据过期）",
+        balance: "余额",
+        noData: "暂无数据",
+        window: "窗口",
+      },
+      en: {
+        tab: "Quota dashboard",
+        config: "Quota settings",
+        refresh: "Refresh",
+        saving: "Saving…",
+        save: "Save",
+        saved: "Saved",
+        failed: "Save failed",
+        vendors: "Vendors",
+        enabled: "Enabled",
+        disabled: "Disabled",
+        custom: "Custom",
+        builtIn: "Built-in",
+        requests: "Endpoints",
+        credentials: "Credentials",
+        configured: "configured",
+        missing: "missing",
+        customVendors: "Custom vendors JSON",
+        customHint: "An array; each item needs id / label / refs / requests. Saved settings apply immediately.",
+        invalidJson: "Invalid JSON",
+        issues: "Issues",
+        noVendors: "No vendor is enabled",
+        updated: "Updated",
+        stale: "(stale)",
+        balance: "Balance",
+        noData: "No data",
+        window: "Window",
+      },
+    };
+    // 文案回退链：宿主 locale 缺 key 时返回 key 本身（不是 undefined），
+    // 所以不能用 ?? 判断，得显式比对；内置中文永远兜底。
+    let translate = (key) => DICT.zh[key] ?? key;
+    function installLocale(ctx) {
+      const locale = ctx.get("locale");
+      if (!locale) return false;
+      try {
+        // 同一命名空间重复注册会抛 "locale namespace ... already has locale"，
+        // 抛错点在写入之前，所以旧字典仍然可用 —— 直接忽略即可。
+        ctx.effect(() => locale.register(NS, DICT), "usage-bar: dictionaries");
+      } catch {
+        // 已经注册过，沿用旧的
+      }
+      try {
+        const bound = locale.bind(NS);
+        if (typeof bound !== "function") return false;
+        translate = (key) => {
+          const value = bound(key);
+          // bound 缺 key 时返回 key 本身，用内置中文兜底
+          if (value === undefined || value === key) return DICT.zh[key] ?? key;
+          return value;
+        };
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    // locale 服务由宿主包提供，加载顺序不保证比本插件早；
+    // 拿不到就稍后重试几次，别把界面永久钉在中文上。
+    // 定时器句柄记在模块级，插件卸载时随下面的 ctx.effect 一起清掉。
+    let localeRetryTimer = null;
+    function ensureLocale(ctx, attempt = 0) {
+      if (installLocale(ctx)) return;
+      if (attempt >= 25) return;
+      localeRetryTimer = setTimeout(() => {
+        localeRetryTimer = null;
+        ensureLocale(ctx, attempt + 1);
+      }, 200);
+    }
 
     // 与平台输入框下方统计行同一套字号（照抄 dsh-usage-state 实测结论，见其 DOCK_STYLE 注释）
     // 宽度按 --dsh-chat-content-width 对齐到消息正文列，避免整条贴着左侧边缘。
@@ -49,8 +199,8 @@ window.__ModuleLoader__.load({
       // 不用 overflow:hidden —— 文字超出正文列宽时让它溢出显示，别把 Kimi 余额截掉
       overflow: "visible",
     };
-    // 颜色按「剩余百分比」分五档（用户 2026-11-28 定）：
-    // 0-25 红 / 25-50 橙 / 50-75 黄 / 75-91 浅绿 / 91-100 深绿。
+    // 颜色按「已用百分比」分五档（用户 2026-11-28 定）：
+    // 0-25 深绿 / 25-50 浅绿 / 50-75 黄 / 75-91 橙 / 91-100 红。
     // 厂商名保持中性灰，额度数字各自按档位着色，一眼扫过去只看数字的颜色。
     // 橙色没有 alias token，用底层静态色 --dsw-static-amber-600 (#dd8629)。
     const COLOR = {
@@ -61,6 +211,53 @@ window.__ModuleLoader__.load({
       orange: "var(--dsw-static-amber-600)",
       red: "var(--dsw-alias-state-error-primary)",
       err: "var(--dsw-alias-state-error-primary)",
+    };
+    const PANEL = {
+      wrap: {
+        display: "flex",
+        flexDirection: "column",
+        gap: "12px",
+        padding: "12px 0",
+        color: "var(--dsw-alias-label-primary)",
+        fontSize: "var(--dsh-content-font-size-secondary, 13px)",
+      },
+      card: {
+        border: "1px solid var(--dsw-alias-border-l1)",
+        borderRadius: "8px",
+        background: "var(--dsw-alias-bg-layer-1)",
+        padding: "12px",
+      },
+      row: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" },
+      title: { fontWeight: 600 },
+      dim: { color: "var(--dsw-alias-label-secondary)" },
+      bar: { height: "6px", borderRadius: "3px", background: "var(--dsw-alias-fill-l1)", overflow: "hidden" },
+      input: {
+        width: "100%",
+        minHeight: "120px",
+        fontFamily: "var(--dsh-font-mono, monospace)",
+        fontSize: "12px",
+        padding: "8px",
+        borderRadius: "6px",
+        border: "1px solid var(--dsw-alias-border-l1)",
+        background: "var(--dsw-alias-bg-base)",
+        color: "var(--dsw-alias-label-primary)",
+      },
+      button: {
+        padding: "4px 10px",
+        borderRadius: "6px",
+        border: "1px solid var(--dsw-alias-border-l2)",
+        background: "var(--dsw-alias-button-ghost-hover)",
+        color: "var(--dsw-alias-label-primary)",
+        cursor: "pointer",
+      },
+      buttonPrimary: {
+        padding: "4px 12px",
+        borderRadius: "6px",
+        border: "none",
+        background: "var(--dsw-alias-button-primary-fill)",
+        color: "var(--dsw-alias-label-on-color)",
+        cursor: "pointer",
+      },
     };
 
     function clock(ts) {
@@ -81,7 +278,13 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function UsageBar(props) {
+    // 插槽组件的 props 里没有 ctx，用 ref 把 apply 收到的 ctx 递进去
+    const ctxRef = { current: undefined };
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 输入框下方的额度条（沿用原实现）
+    // ─────────────────────────────────────────────────────────────────────────
+    function UsageBar() {
       const [state, setState] = useState({ view: undefined, error: undefined });
       useEffect(() => {
         let alive = true;
@@ -143,11 +346,271 @@ window.__ModuleLoader__.load({
       return h("div", { style: STYLE, title }, children);
     }
 
-    // 插槽组件的 props 里没有 ctx，用 ref 把 apply 收到的 ctx 递进去
-    const ctxRef = { current: undefined };
+    // ─────────────────────────────────────────────────────────────────────────
+    // 面板共用的数据加载：远端服务就绪前先等一等
+    // ─────────────────────────────────────────────────────────────────────────
+    function useRemoteReady() {
+      const [ready, setReady] = useState(false);
+      useEffect(() => {
+        let alive = true;
+        let waited = 0;
+        const tick = setInterval(() => {
+          if (!remoteService(ctxRef.current)) {
+            waited += MOUNT_RETRY_MS;
+            if (waited >= 15000) clearInterval(tick);
+            return;
+          }
+          clearInterval(tick);
+          if (alive) setReady(true);
+        }, MOUNT_RETRY_MS);
+        return () => { alive = false; clearInterval(tick); };
+      }, []);
+      return ready;
+    }
+
+    function unbox(result) {
+      if (!result || result.ok !== true) {
+        const message = result?.error?.message ?? result?.error ?? "remote error";
+        return { ok: false, error: String(message) };
+      }
+      return { ok: true, value: result.value };
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 额度看板（plugins.tab）
+    // ─────────────────────────────────────────────────────────────────────────
+    function DashboardSection() {
+      const ready = useRemoteReady();
+      const [view, setView] = useState(undefined);
+      const [error, setError] = useState(undefined);
+      const [busy, setBusy] = useState(false);
+      const load = useCallback(async (force) => {
+        const service = remoteService(ctxRef.current);
+        if (!service) return;
+        setBusy(true);
+        try {
+          const result = unbox(await service.getState(force === true));
+          if (!result.ok) { setError(result.error); return; }
+          setView(result.value);
+          setError(undefined);
+        } catch (e) {
+          setError(String(e?.message ?? e));
+        } finally {
+          setBusy(false);
+        }
+      }, []);
+      useEffect(() => {
+        if (!ready) return undefined;
+        load(false);
+        const timer = setInterval(() => load(false), POLL_INTERVAL_MS);
+        return () => clearInterval(timer);
+      }, [ready, load]);
+
+      const rows = dashboardRows(view, Date.now());
+      const fetchedAt = Math.max(0, ...(view?.snapshots ?? []).map((s) => s.fetchedAt ?? 0));
+      const children = [];
+      children.push(h("div", { key: "head", style: PANEL.row }, [
+        h("span", { key: "t", style: PANEL.title }, translate("tab")),
+        h("span", { key: "u", style: PANEL.dim },
+          fetchedAt ? `${translate("updated")} ${clock(fetchedAt)}` : ""),
+        h("button", {
+          key: "b",
+          style: PANEL.button,
+          disabled: busy,
+          onClick: () => load(true),
+        }, busy ? translate("saving") : translate("refresh")),
+      ]));
+      if (error) {
+        children.push(h("div", { key: "err", style: { color: COLOR.err } }, error));
+      }
+      if (rows.length === 0) {
+        children.push(h("div", { key: "empty", style: PANEL.dim }, translate("noVendors")));
+      }
+      rows.forEach((row) => {
+        const card = [];
+        card.push(h("div", { key: "h", style: { ...PANEL.row, marginBottom: "8px" } }, [
+          h("span", { key: "l", style: PANEL.title }, row.label),
+          row.stale ? h("span", { key: "s", style: PANEL.dim }, translate("stale")) : null,
+          row.error ? h("span", { key: "e", style: { color: COLOR.err } }, row.error) : null,
+        ]));
+        if (!row.ok) {
+          card.push(h("div", { key: "nd", style: PANEL.dim }, translate("noData")));
+        }
+        row.windows.forEach((w) => {
+          const pct = Math.max(0, Math.min(100, Number(w.usedPercent) || 0));
+          card.push(h("div", { key: "w" + w.id, style: { marginBottom: "8px" } }, [
+            h("div", { key: "t", style: PANEL.row }, [
+              h("span", { key: "n", style: { color: COLOR[w.tone] ?? COLOR.neutral } }, w.text),
+            ]),
+            h("div", { key: "b", style: PANEL.bar }, [
+              h("div", {
+                key: "f",
+                style: { width: `${pct}%`, height: "100%", background: COLOR[w.tone] ?? COLOR.neutral },
+              }),
+            ]),
+          ]));
+        });
+        row.balances.forEach((b, i) => {
+          card.push(h("div", { key: "b" + i, style: PANEL.row }, [
+            h("span", { key: "l", style: PANEL.dim }, b.label ? `${b.label}` : translate("balance")),
+            h("span", { key: "v", style: { color: COLOR[b.tone] ?? COLOR.neutral } }, b.text),
+          ]));
+        });
+        children.push(h("div", { key: row.vendor, style: PANEL.card }, card));
+      });
+      return h("div", { style: PANEL.wrap }, children);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 设置面板（plugins.bundle.config）
+    // ─────────────────────────────────────────────────────────────────────────
+    function SettingsCard() {
+      const ready = useRemoteReady();
+      const [settings, setSettings] = useState(undefined);
+      const [vendors, setVendors] = useState([]);
+      const [issues, setIssues] = useState([]);
+      const [creds, setCreds] = useState([]);
+      const [draft, setDraft] = useState("[]");
+      const [status, setStatus] = useState(undefined);
+      const [busy, setBusy] = useState(false);
+
+      const load = useCallback(async () => {
+        const service = remoteService(ctxRef.current);
+        if (!service) return;
+        try {
+          const res = unbox(await service.getSettings());
+          if (!res.ok) { setStatus(res.error); return; }
+          const value = res.value ?? {};
+          setSettings(value.settings ?? { disabledVendors: [], customVendors: [] });
+          setVendors(value.vendors ?? []);
+          setIssues(value.issues ?? []);
+          setDraft(JSON.stringify(value.settings?.customVendors ?? [], null, 2));
+          const cred = unbox(await service.describeCredentials());
+          if (cred.ok) setCreds(cred.value ?? []);
+        } catch (e) {
+          setStatus(String(e?.message ?? e));
+        }
+      }, []);
+      useEffect(() => { if (ready) load(); }, [ready, load]);
+
+      const toggleVendor = async (vendorId) => {
+        const service = remoteService(ctxRef.current);
+        if (!service) return;
+        const current = new Set(settings?.disabledVendors ?? []);
+        if (current.has(vendorId)) current.delete(vendorId); else current.add(vendorId);
+        setBusy(true);
+        try {
+          const res = unbox(await service.saveSettings({
+            disabledVendors: [...current],
+            customVendors: settings?.customVendors ?? [],
+          }));
+          if (!res.ok) { setStatus(res.error); return; }
+          setStatus(translate("saved"));
+          await load();
+        } catch (e) {
+          setStatus(String(e?.message ?? e));
+        } finally {
+          setBusy(false);
+        }
+      };
+
+      const saveCustom = async () => {
+        const service = remoteService(ctxRef.current);
+        if (!service) return;
+        let parsed;
+        try {
+          parsed = JSON.parse(draft || "[]");
+        } catch (e) {
+          setStatus(`${translate("invalidJson")}: ${String(e?.message ?? e)}`);
+          return;
+        }
+        if (!Array.isArray(parsed)) {
+          setStatus(translate("invalidJson"));
+          return;
+        }
+        setBusy(true);
+        try {
+          const res = unbox(await service.saveSettings({
+            disabledVendors: settings?.disabledVendors ?? [],
+            customVendors: parsed,
+          }));
+          if (!res.ok) { setStatus(res.error); return; }
+          setStatus(translate("saved"));
+          await load();
+        } catch (e) {
+          setStatus(String(e?.message ?? e));
+        } finally {
+          setBusy(false);
+        }
+      };
+
+      const children = [];
+      children.push(h("div", { key: "h", style: PANEL.row }, [
+        h("span", { key: "t", style: PANEL.title }, translate("config")),
+        h("button", { key: "b", style: PANEL.button, onClick: load }, translate("refresh")),
+        status ? h("span", { key: "s", style: PANEL.dim }, status) : null,
+      ]));
+
+      children.push(h("div", { key: "v", style: PANEL.card }, [
+        h("div", { key: "vt", style: { ...PANEL.title, marginBottom: "8px" } }, translate("vendors")),
+        ...vendors.map((v) => {
+          const disabled = (settings?.disabledVendors ?? []).includes(v.id);
+          return h("div", { key: v.id, style: { ...PANEL.row, marginBottom: "6px" } }, [
+            h("span", { key: "n", style: { minWidth: "120px" } }, v.label ?? v.id),
+            h("span", { key: "k", style: PANEL.dim }, v.custom ? translate("custom") : translate("builtIn")),
+            h("span", { key: "r", style: PANEL.dim }, (v.requests ?? []).map((r) => r.key).join(", ")),
+            h("button", {
+              key: "b",
+              style: PANEL.button,
+              disabled: busy,
+              onClick: () => toggleVendor(v.id),
+            }, disabled ? translate("enabled") : translate("disabled")),
+          ]);
+        }),
+      ]));
+
+      children.push(h("div", { key: "c", style: PANEL.card }, [
+        h("div", { key: "ct", style: { ...PANEL.title, marginBottom: "4px" } }, translate("customVendors")),
+        h("div", { key: "ch", style: { ...PANEL.dim, marginBottom: "8px" } }, translate("customHint")),
+        h("textarea", {
+          key: "ta",
+          style: PANEL.input,
+          value: draft,
+          onChange: (e) => setDraft(e.target.value),
+        }),
+        h("div", { key: "b", style: { ...PANEL.row, marginTop: "8px" } }, [
+          h("button", { key: "s", style: PANEL.buttonPrimary, disabled: busy, onClick: saveCustom },
+            busy ? translate("saving") : translate("save")),
+        ]),
+      ]));
+
+      if (creds.length > 0) {
+        children.push(h("div", { key: "cr", style: PANEL.card }, [
+          h("div", { key: "ct", style: { ...PANEL.title, marginBottom: "8px" } }, translate("credentials")),
+          ...creds.map((c) => h("div", { key: c.ref + c.source, style: PANEL.row }, [
+            h("span", { key: "r", style: { minWidth: "160px" } }, c.ref),
+            h("span", { key: "s", style: PANEL.dim }, c.source),
+            h("span", {
+              key: "c",
+              style: { color: c.configured ? COLOR.green : COLOR.err },
+            }, c.configured ? translate("configured") : translate("missing")),
+          ])),
+        ]));
+      }
+
+      if (issues.length > 0) {
+        children.push(h("div", { key: "is", style: PANEL.card }, [
+          h("div", { key: "t", style: { ...PANEL.title, marginBottom: "8px" } }, translate("issues")),
+          ...issues.map((issue, i) => h("div", { key: "i" + i, style: { color: COLOR.err } }, String(issue))),
+        ]));
+      }
+
+      return h("div", { style: PANEL.wrap }, children);
+    }
 
     function apply(ctx) {
       ctxRef.current = ctx;
+      ensureLocale(ctx);
       ctx.effect(() => {
         let dispose;
         let cancelled = false;
@@ -159,11 +622,28 @@ window.__ModuleLoader__.load({
         });
         return () => { cancelled = true; if (dispose) dispose(); };
       }, "usage-bar: remote contribution");
+      // 卸载时停掉 locale 重试定时器，别让插件走了还挂着定时器。
+      ctx.effect(() => () => {
+        if (localeRetryTimer) { clearTimeout(localeRetryTimer); localeRetryTimer = null; }
+      }, "usage-bar: locale retry cleanup");
       // order 取 -10：排在官方 dock 占用者之前（todo=0 / goal=10 / queue=20），
       // 于是本条渲染在输入框上方「消息区末尾」那一行（红框位置），而不是被挤到待发送队列下面。
       ctx.slots.inject("conversation.input.dock", () => ctx.slots.register(
         { name: "conversation.input.dock", id: "usage-bar", order: -10 },
         (props) => h(UsageBar, props),
+      ));
+      // 设置面板：挂在插件自己的 bundle 页（key 必须是 bundle 的 npm 包名）。
+      // 注意：不声明 locale 选项 —— 宿主没装 dsh-client-locale 时，
+      // 声明了会在渲染期抛 SlotAssemblyError（"no locale face is installed"）。
+      // 组件内部一律用模块级 translate()，不依赖宿主注入的 t。
+      ctx.slots.inject("plugins.bundle.config", () => ctx.slots.register(
+        { name: "plugins.bundle.config", key: "__PKG__" },
+        (ownerProps = {}) => (ownerProps.view === "page" ? h(SettingsCard) : null),
+      ));
+      // 额度看板：插件管理页里的一个独立标签页。
+      ctx.slots.inject("plugins.tab", () => ctx.slots.register(
+        { name: "plugins.tab", id: "usage-bar", order: 50, label: () => translate("tab") },
+        () => h(DashboardSection),
       ));
     }
 

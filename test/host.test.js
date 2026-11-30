@@ -131,7 +131,7 @@ test("credential fallback: first non-empty ref wins", async () => {
 });
 
 test("credentials service failure with nothing else configured degrades to unconfigured", async () => {
-  const b2 = createUsageBar(fakeCtx({ credentialsThrow: true }), { fetch: async () => { throw new Error("must not fetch"); }, environment: {}, credentialsPath: "/nonexistent/.credentials.yaml" });
+  const b2 = createUsageBar(fakeCtx({ credentialsThrow: true }), { fetch: async () => { throw new Error("must not fetch"); }, environment: {}, credentialsPath: "/nonexistent/.credentials.yaml", dshHome: "/nonexistent-home" });
   assert.deepEqual((await b2.getState()).snapshots, []);
 });
 
@@ -202,9 +202,11 @@ test("service is bound for Typert source-mode discovery with direct methods", as
   assert.equal(svc.typertRemote.namespace, NAMESPACE);
   const marker = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(svc), REMOTE_METHODS).value;
   assert.equal(marker.version, 1);
-  assert.deepEqual(marker.methods.map((m) => [m.method, m.invocation.kind]), [["getState", "direct"], ["describeCredentials", "direct"]]);
+  assert.deepEqual(marker.methods.map((m) => [m.method, m.invocation.kind]), [["getState", "direct"], ["describeCredentials", "direct"], ["getSettings", "direct"], ["saveSettings", "direct"]]);
   assert.equal(svc.getState.length, 1);
   assert.equal(svc.describeCredentials.length, 0);
+  assert.equal(svc.getSettings.length, 0);
+  assert.equal(svc.saveSettings.length, 1);
 });
 
 test("describeCredentials lists every ref with configured flag and no values", async () => {
@@ -233,6 +235,74 @@ test("turn/end schedules a refresh; start/stop are idempotent", async () => {
   assert.ok(log.length >= before);
   bar.stop();
   bar.stop();
+});
+
+test("getSettings exposes the vendor roster without secrets; saveSettings persists and takes effect", async () => {
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const home = mkdtempSync(join(tmpdir(), "usage-bar-cfg-"));
+  const log = [];
+  const bar = createUsageBar(fakeCtx(), {
+    ...ISOLATED,
+    dshHome: home,
+    fetch: fakeFetch(log),
+    store: (await import("../lib/store.js")).createStore({ timeoutMs: 1000 }),
+  });
+  try {
+    const view = await bar.getSettings();
+    assert.deepEqual(view.vendors.map((v) => v.id), ["deepseek", "minimax", "zai", "kimi"]);
+    assert.deepEqual(view.vendors.find((v) => v.id === "kimi").refs, ["KIMI_API_KEY", "MOONSHOT_API_KEY"]);
+    assert.ok(!JSON.stringify(view).includes("secret"));
+
+    const saved = await bar.saveSettings({ disabledVendors: ["kimi"], customVendors: [] });
+    assert.deepEqual(saved.settings.disabledVendors, ["kimi"]);
+    assert.deepEqual(saved.vendors.map((v) => v.id), ["deepseek", "minimax", "zai"]);
+    assert.ok(saved.path.endsWith("usage-bar/settings.json"));
+
+    // 保存后立即生效：kimi 不再被打
+    log.length = 0;
+    const state = await bar.getState(true);
+    assert.deepEqual(state.sources.map((s) => s.id), ["deepseek", "minimax", "zai"]);
+    assert.ok(!log.some((l) => l.url.includes("moonshot")));
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("a custom vendor defined in settings is polled with its own auth and parser", async () => {
+  const { mkdtempSync, rmSync, mkdirSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const home = mkdtempSync(join(tmpdir(), "usage-bar-custom-"));
+  mkdirSync(join(home, "usage-bar"), { recursive: true });
+  writeFileSync(join(home, "usage-bar", "settings.json"), JSON.stringify({
+    disabledVendors: ["deepseek", "minimax", "zai", "kimi"],
+    customVendors: [{ id: "acme", label: "Acme", refs: ["ACME_API_KEY"], requests: [{ key: "quota", url: "https://api.acme.dev/quota", auth: { type: "bearer" }, parser: { kind: "windows", path: "data.windows", idField: "name", usedField: "used", limitField: "limit" } }] }],
+  }));
+  const log = [];
+  const bar = createUsageBar(fakeCtx({ keys: { ACME_API_KEY: "acme-secret" } }), {
+    ...ISOLATED,
+    dshHome: home,
+    fetch: async (url, init) => {
+      log.push({ url, headers: init.headers });
+      return { ok: true, status: 200, json: async () => ({ data: { windows: [{ name: "5h", used: 30, limit: 100 }] } }) };
+    },
+    store: (await import("../lib/store.js")).createStore({ timeoutMs: 1000 }),
+  });
+  try {
+    const view = await bar.getState(true);
+    assert.deepEqual(view.sources.map((s) => s.id), ["acme"]);
+    assert.equal(view.sources[0].custom, true);
+    const snap = bar.snapshots().find((s) => s.key === "acme:quota");
+    assert.equal(snap.status, "ready");
+    assert.equal(snap.windows[0].id, "5h");
+    assert.equal(snap.windows[0].usedPercent, 30);
+    assert.equal(log[0].headers.authorization, "Bearer acme-secret");
+    assert.ok(!JSON.stringify(view).includes("acme-secret"));
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });
 
 test("the cookie-backed credits entry carries a 5~50 minute throttle; others do not", async () => {

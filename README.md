@@ -39,7 +39,7 @@ dsh plugin install /path/to/dsh-usage-bar
 
 ```yaml
 - id: usage-bar
-  name: '@local/usage-bar'
+  name: 'dsh-usage-bar'
   config: {}
 ```
 

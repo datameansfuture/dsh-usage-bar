@@ -149,15 +149,20 @@ function unwrapState(result) {
   return { ok: true, view: result.value };
 }
 
-function segmentsOf(view, now) {
-  if (!view || !Array.isArray(view.snapshots)) return [];
+// 按 key 前缀把快照分组到厂商。
+function groupByVendor(view) {
   const byVendor = new Map();
-  for (const s of view.snapshots) {
+  for (const s of view?.snapshots ?? []) {
     const vendor = String(s.key).split(":")[0];
     byVendor.set(vendor, [...(byVendor.get(vendor) ?? []), s]);
   }
-  const sourceOrder = (view.sources ?? []).map((x) => x.id);
-  const vendors = [...byVendor.keys()].sort((a, b) => {
+  return byVendor;
+}
+
+// 厂商排序：内置顺序优先，自定义厂商按 settings 里的顺序排在后面。
+function vendorOrder(view, byVendor) {
+  const sourceOrder = (view?.sources ?? []).map((x) => x.id);
+  return [...byVendor.keys()].sort((a, b) => {
     const ra = DISPLAY_ORDER.indexOf(a);
     const rb = DISPLAY_ORDER.indexOf(b);
     const ka = ra === -1 ? DISPLAY_ORDER.length : ra;
@@ -165,7 +170,57 @@ function segmentsOf(view, now) {
     if (ka !== kb) return ka - kb;
     return sourceOrder.indexOf(a) - sourceOrder.indexOf(b);
   });
-  return vendors.map((v) => segmentOf(v, (view.sources ?? []).find((x) => x.id === v), byVendor.get(v), now));
 }
 
-return { segmentsOf, toneOf, countdown, fmtBalance, fmtCredits, vendorOfModel, unwrapState };
+function segmentsOf(view, now) {
+  if (!view || !Array.isArray(view.snapshots)) return [];
+  const byVendor = groupByVendor(view);
+  return vendorOrder(view, byVendor).map((v) =>
+    segmentOf(v, (view.sources ?? []).find((x) => x.id === v), byVendor.get(v), now));
+}
+
+// 看板用的明细：每家厂商的每个窗口、每笔余额都单独列出，方便画进度条。
+function vendorDetail(vendor, source, snaps, now) {
+  const ready = snaps.filter((s) => s.status === "ready");
+  const label = source?.label ?? vendor;
+  const windows = [];
+  const balances = [];
+  let stale = false;
+  let error;
+  for (const s of ready) {
+    if (s.stale) { stale = true; error ??= s.error; }
+    // Token Plan 与 Coding Plan 是两个池但读数一致，只显示 Coding Plan 一条
+    if (String(s.key).endsWith(":tokenplan")) continue;
+    for (const w of s.windows) {
+      const p = windowPart(w.id, w, now);
+      windows.push({ id: w.id, usedPercent: w.usedPercent, resetsAt: w.resetsAt, text: p.text, tone: p.tone });
+    }
+    for (const b of s.balances) {
+      const amount = Number(b.amount);
+      if (!Number.isFinite(amount)) continue;
+      balances.push({
+        amount,
+        currency: b.currency,
+        text: fmtBalance(b),
+        tone: amount <= 0 ? "red" : "neutral",
+        label: b.currency === "PTS" ? BALANCE_LABEL[vendor] : undefined,
+      });
+    }
+  }
+  if (ready.length === 0) {
+    return { vendor, label, ok: false, windows: [], balances: [], stale: false, error: snaps[0]?.error ?? "no data" };
+  }
+  return { vendor, label, ok: true, windows, balances, stale, ...(error === undefined ? {} : { error }) };
+}
+
+function dashboardRows(view, now) {
+  if (!view || !Array.isArray(view.snapshots)) return [];
+  const byVendor = groupByVendor(view);
+  return vendorOrder(view, byVendor).map((v) =>
+    vendorDetail(v, (view.sources ?? []).find((x) => x.id === v), byVendor.get(v), now));
+}
+
+return {
+  segmentsOf, dashboardRows, toneOf, countdown, fmtBalance, fmtCredits, fmtPercent,
+  vendorOfModel, unwrapState, groupByVendor, vendorOrder,
+};

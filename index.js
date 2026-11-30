@@ -8,9 +8,8 @@
 // 路由挂在宿主自己的 webServer 上（扩展数据代理转发到的就是同一个端口、同一个 webServer）。
 
 import { createUsageBar } from "./lib/host.js";
-import { SOURCES } from "./lib/sources.js";
 
-export const name = "@local/usage-bar";
+export const name = "dsh-usage-bar";
 export const inject = ["timer", "webServer"];
 
 const ROUTE_PREFIX = "/api/usage-bar";
@@ -68,12 +67,12 @@ export function apply(ctx) {
                 }
                 // 读数要现取，但不能让手机干等厂商接口：最多等 10 秒，
                 // 超时就先返回上一次缓存（store 里已有值照样给出）。
-                await Promise.race([
-                  bar.getState(false).catch(() => {}),
-                  new Promise((resolve) => setTimeout(resolve, 10_000)),
+                const view = await Promise.race([
+                  bar.getState(false).catch(() => undefined),
+                  new Promise((resolve) => setTimeout(() => resolve(undefined), 10_000)),
                 ]);
                 json(res, 200, {
-                  sources: SOURCES.map((s) => ({ id: s.id, label: s.label })),
+                  sources: view?.sources ?? [],
                   snapshots: bar.snapshots(),
                   checkedAt: Date.now(),
                 });

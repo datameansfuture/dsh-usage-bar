@@ -17,7 +17,7 @@ export function buildClient(pkg) {
   const template = readFileSync(new URL("client.template.js", root), "utf8");
   const shared = readShared();
   // client-shared.js 是函数体（以 return 结尾），必须包成 IIFE，否则它会从 factory 提前返回
-  const inlined = `const { segmentsOf, toneOf, countdown, fmtBalance, fmtCredits, vendorOfModel, unwrapState } = (() => {\n${shared}\n})();`;
+  const inlined = `const { segmentsOf, dashboardRows, toneOf, countdown, fmtBalance, fmtCredits, vendorOfModel, unwrapState } = (() => {\n${shared}\n})();`;
   return template.replace("/*__SHARED__*/", () => inlined).replaceAll("__PKG__", pkg);
 }
 
