@@ -1,6 +1,6 @@
 {
   "name": "dsh-usage-bar",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "DeepSeek Harness plugin: show official DeepSeek / MiniMax / GLM / Kimi quota and balance side by side at the end of the composer",
   "type": "module",
   "license": "MIT",
@@ -50,7 +50,9 @@
     "pretest": "node scripts/build-client.mjs"
   },
   "dsh": {
-    "bundle": { "patch": "./cordis.patch.yml" },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
     "client": {
       "platform": "web",
       "inject": [
@@ -63,7 +65,9 @@
   "dshMobileDataServices": [
     {
       "service": "usage-bar",
-      "allow": ["/api/usage-bar/"]
+      "allow": [
+        "/api/usage-bar/"
+      ]
     }
   ]
 }
