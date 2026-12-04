@@ -99,7 +99,7 @@ the cooldown is active the cached value is reused. Every other vendor endpoint r
 
 The plugin registers two extra surfaces in the Harness UI:
 
-- **Quota dashboard** — a panel in the left sidebar (next to *Plugins* and *Plugin Market*).
+- **Remaining quota** — a panel in the left sidebar (next to *Plugins* and *Plugin Market*).
   Open it to see one card per vendor, with a bar per quota window.
 - **Settings** — a page on this plugin's entry in the plugin manager, where each built-in vendor
   can be enabled or disabled and custom vendors can be added as JSON.

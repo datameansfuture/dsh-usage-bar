@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "官方额度一览",
-    "description": "在每段对话末尾并排显示 DeepSeek、MiniMax、GLM、Kimi 的官方额度与余额，另附额度看板与厂商设置页。",
+    "description": "在每段对话末尾并排显示 DeepSeek、MiniMax、GLM、Kimi 的官方额度与余额，另附「剩余血量」看板与厂商设置页。",
     "detail": "docs/DETAIL.zh.md"
   }
 }

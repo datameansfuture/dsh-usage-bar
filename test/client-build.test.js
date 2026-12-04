@@ -242,7 +242,7 @@ test("apply registers the composer dock, the bundle config page and a left-sideb
     assert.equal(panel.spec.id, "usage-bar");
     assert.equal(typeof panel.spec.label, "function");
     // 没有 locale 服务时回退到内置中文（左侧栏那行显示短标签）
-    assert.equal(panel.spec.label(), "额度");
+    assert.equal(panel.spec.label(), "剩余血量");
     assert.equal(panel.spec.locale, undefined);
 
     const main = calls.registered.find((r) => r.spec.name === "main");
@@ -274,14 +274,14 @@ test("locale dictionaries are registered and the host translation wins", () => {
     const registered = [];
     const locale = {
       register: (ns, dicts) => { registered.push([ns, dicts]); return () => {}; },
-      bind: () => (key) => (key === "tab" ? "Quota dashboard" : key === "panel" ? "Quota" : key),
+      bind: () => (key) => (key === "tab" ? "Remaining quota" : key === "panel" ? "Remaining quota" : key),
     };
     const { calls } = mount({ locale });
     assert.equal(registered.length, 1);
     const [ns, dicts] = registered[0];
     assert.equal(ns, PKG);
-    assert.equal(dicts.zh.tab, "额度看板");
-    assert.equal(dicts.en.tab, "Quota dashboard");
+    assert.equal(dicts.zh.tab, "剩余血量");
+    assert.equal(dicts.en.tab, "Remaining quota");
     // 字典值必须是字符串：嵌套对象在宿主 locale 里会被当成非字符串值
     for (const lang of ["zh", "en"]) {
       for (const [key, value] of Object.entries(dicts[lang])) {
@@ -290,7 +290,7 @@ test("locale dictionaries are registered and the host translation wins", () => {
     }
     // 宿主能翻的键用宿主译文
     const panel = calls.registered.find((r) => r.spec.name === "sidebar.panellist");
-    assert.equal(panel.spec.label(), "Quota");
+    assert.equal(panel.spec.label(), "Remaining quota");
   } finally {
     timers.restore();
   }
@@ -368,7 +368,7 @@ test("the left-sidebar panel page renders one card per vendor once the remote an
     // 远端服务就绪前：只有标题和加载态（不能误报「没有启用任何厂商」）
     const first = harness.render(panel.component({}));
     const flatFirst = texts(first);
-    assert.ok(flatFirst.includes("额度看板"), flatFirst.join("|"));
+    assert.ok(flatFirst.includes("剩余血量"), flatFirst.join("|"));
     assert.ok(flatFirst.includes("加载中…"), flatFirst.join("|"));
     assert.ok(!flatFirst.includes("没有启用任何厂商"), flatFirst.join("|"));
     // 轮询到服务就绪后重新取数

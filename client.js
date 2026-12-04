@@ -317,8 +317,8 @@ return {
     const NS = "dsh-usage-bar";
     const DICT = {
       zh: {
-        tab: "额度看板",
-        panel: "额度",
+        tab: "剩余血量",
+        panel: "剩余血量",
         config: "额度设置",
         refresh: "刷新",
         saving: "保存中…",
@@ -351,8 +351,8 @@ return {
         window: "窗口",
       },
       en: {
-        tab: "Quota dashboard",
-        panel: "Quota",
+        tab: "Remaining quota",
+        panel: "Remaining quota",
         config: "Quota settings",
         refresh: "Refresh",
         saving: "Saving…",
