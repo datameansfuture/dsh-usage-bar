@@ -1,6 +1,6 @@
 {
   "name": "dsh-usage-bar",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "DeepSeek Harness plugin: show official DeepSeek / MiniMax / GLM / Kimi quota and balance side by side at the end of the composer",
   "type": "module",
   "license": "MIT",

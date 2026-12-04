@@ -211,11 +211,16 @@ test("settings codec validates the shape but never drops user fields", () => {
   }
 });
 
-test("apply registers three slots: composer dock, bundle config page and a plugins tab", () => {
+test("apply registers the composer dock, the bundle config page and a left-sidebar panel", () => {
   const timers = installFakeTimers();
   try {
     const { calls } = mount();
-    assert.deepEqual([...calls.injected].sort(), ["conversation.input.dock", "plugins.bundle.config", "plugins.tab"]);
+    assert.deepEqual([...calls.injected].sort(), [
+      "conversation.input.dock",
+      "main",
+      "plugins.bundle.config",
+      "sidebar.panellist",
+    ]);
 
     const dock = calls.registered.find((r) => r.spec.name === "conversation.input.dock");
     assert.equal(dock.spec.id, "usage-bar");
@@ -229,12 +234,35 @@ test("apply registers three slots: composer dock, bundle config page and a plugi
     // 不声明 locale：宿主没装 dsh-client-locale 时声明会抛 SlotAssemblyError
     assert.equal(config.spec.locale, undefined);
 
-    const tab = calls.registered.find((r) => r.spec.name === "plugins.tab");
-    assert.equal(tab.spec.id, "usage-bar");
-    assert.equal(typeof tab.spec.label, "function");
-    // 没有 locale 服务时回退到内置中文
-    assert.equal(tab.spec.label(), "额度看板");
-    assert.equal(tab.spec.locale, undefined);
+    // 左侧栏入口：sidebar.panellist 决定「那一行 + 图标」，
+    // main（keyed，key 必须与 panellist 的 id 相同）决定点开后的主列面板页。
+    // 两处缺一不可：只注册 panellist 会报
+    // "layout.selectPanel: main panel \"usage-bar\" is not registered"。
+    const panel = calls.registered.find((r) => r.spec.name === "sidebar.panellist");
+    assert.equal(panel.spec.id, "usage-bar");
+    assert.equal(typeof panel.spec.label, "function");
+    // 没有 locale 服务时回退到内置中文（左侧栏那行显示短标签）
+    assert.equal(panel.spec.label(), "额度");
+    assert.equal(panel.spec.locale, undefined);
+
+    const main = calls.registered.find((r) => r.spec.name === "main");
+    assert.equal(main.spec.key, "usage-bar");
+    assert.equal(main.spec.locale, undefined);
+  } finally {
+    timers.restore();
+  }
+});
+
+test("the left-sidebar panel icon is drawn by the plugin itself", () => {
+  const timers = installFakeTimers();
+  try {
+    const { byName, harness } = mount();
+    const panel = byName["sidebar.panellist"];
+    const out = harness.render(panel.component({ size: 18, active: false }));
+    // 不许 require 宿主 primitives 包，图标必须是自己画的 SVG
+    assert.equal(out.type, "svg");
+    assert.equal(out.props.viewBox, "0 0 18 18");
+    assert.ok(out.children.length > 0, "icon should draw something");
   } finally {
     timers.restore();
   }
@@ -246,7 +274,7 @@ test("locale dictionaries are registered and the host translation wins", () => {
     const registered = [];
     const locale = {
       register: (ns, dicts) => { registered.push([ns, dicts]); return () => {}; },
-      bind: () => (key) => (key === "tab" ? "Quota dashboard" : key),
+      bind: () => (key) => (key === "tab" ? "Quota dashboard" : key === "panel" ? "Quota" : key),
     };
     const { calls } = mount({ locale });
     assert.equal(registered.length, 1);
@@ -261,8 +289,8 @@ test("locale dictionaries are registered and the host translation wins", () => {
       }
     }
     // 宿主能翻的键用宿主译文
-    const tab = calls.registered.find((r) => r.spec.name === "plugins.tab");
-    assert.equal(tab.spec.label(), "Quota dashboard");
+    const panel = calls.registered.find((r) => r.spec.name === "sidebar.panellist");
+    assert.equal(panel.spec.label(), "Quota");
   } finally {
     timers.restore();
   }
@@ -326,7 +354,7 @@ test("component unwraps the RPC envelope: {ok,value} -> view", async () => {
   }
 });
 
-test("dashboard tab renders one card per vendor once the remote answers", async () => {
+test("the left-sidebar panel page renders one card per vendor once the remote answers", async () => {
   const timers = installFakeTimers();
   try {
     const view = {
@@ -336,16 +364,16 @@ test("dashboard tab renders one card per vendor once the remote answers", async 
     };
     const service = { getState: async () => ({ ok: true, value: view }) };
     const { byName, harness } = mount({ service });
-    const tab = byName["plugins.tab"];
+    const panel = byName["main"];
     // 远端服务就绪前：只有标题和加载态（不能误报「没有启用任何厂商」）
-    const first = harness.render(tab.component({}));
+    const first = harness.render(panel.component({}));
     const flatFirst = texts(first);
     assert.ok(flatFirst.includes("额度看板"), flatFirst.join("|"));
     assert.ok(flatFirst.includes("加载中…"), flatFirst.join("|"));
     assert.ok(!flatFirst.includes("没有启用任何厂商"), flatFirst.join("|"));
     // 轮询到服务就绪后重新取数
     timers.tick();
-    const out = await settle(harness, tab.component({}));
+    const out = await settle(harness, panel.component({}));
     const flat = texts(out);
     assert.ok(flat.includes("GLM"), flat.join("|"));
     assert.ok(flat.includes("5h 45%"), flat.join("|"));
@@ -364,17 +392,17 @@ test("dashboard tab renders one card per vendor once the remote answers", async 
   }
 });
 
-test("dashboard tab says no vendor only after the remote actually answered empty", async () => {
+test("the panel page says no vendor only after the remote actually answered empty", async () => {
   const timers = installFakeTimers();
   try {
     const view = { sources: [], snapshots: [], checkedAt: 5 };
     const service = { getState: async () => ({ ok: true, value: view }) };
     const { byName, harness } = mount({ service });
-    const tab = byName["plugins.tab"];
+    const panel = byName["main"];
     // 先渲染一次让 useRemoteReady 排上轮询，再 tick 让它发现服务已就绪
-    harness.render(tab.component({}));
+    harness.render(panel.component({}));
     timers.tick();
-    const out = await settle(harness, tab.component({}));
+    const out = await settle(harness, panel.component({}));
     const flat = texts(out);
     assert.ok(flat.includes("没有启用任何厂商"), flat.join("|"));
     assert.ok(!flat.includes("加载中…"), flat.join("|"));

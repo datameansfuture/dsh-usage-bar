@@ -307,6 +307,9 @@ return {
     const POLL_INTERVAL_MS = 30000;
     const MOUNT_RETRY_MS = 500;
     const inject = ["slots", "remote"];
+    // 左侧栏行 id 与 main 面板 key 必须是同一个字符串：
+    // 宿主 layout.selectPanel(id) 会去 main slot 里找 key === id 的注册项。
+    const PANEL_ID = "usage-bar";
 
     // ─────────────────────────────────────────────────────────────────────────
     // 文案：走 Client locale；宿主没装 dsh-client-locale 时退回中文内置文案。
@@ -315,6 +318,7 @@ return {
     const DICT = {
       zh: {
         tab: "额度看板",
+        panel: "额度",
         config: "额度设置",
         refresh: "刷新",
         saving: "保存中…",
@@ -348,6 +352,7 @@ return {
       },
       en: {
         tab: "Quota dashboard",
+        panel: "Quota",
         config: "Quota settings",
         refresh: "Refresh",
         saving: "Saving…",
@@ -646,10 +651,12 @@ return {
       const rows = dashboardRows(view, Date.now());
       const fetchedAt = Math.max(0, ...(view?.snapshots ?? []).map((s) => s.fetchedAt ?? 0));
       const children = [];
-      children.push(h("div", { key: "head", style: PANEL.row }, [
-        h("span", { key: "t", style: PANEL.title }, translate("tab")),
-        h("span", { key: "u", style: PANEL.dim },
-          fetchedAt ? `${translate("updated")} ${clock(fetchedAt)}` : ""),
+      children.push(h("div", { key: "head", style: { ...PANEL.row, justifyContent: "space-between" } }, [
+        h("span", { key: "tt", style: { display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" } }, [
+          h("span", { key: "t", style: PANEL.title }, translate("tab")),
+          h("span", { key: "u", style: PANEL.dim },
+            fetchedAt ? `${translate("updated")} ${clock(fetchedAt)}` : ""),
+        ]),
         h("button", {
           key: "b",
           style: PANEL.button,
@@ -699,6 +706,58 @@ return {
         children.push(h("div", { key: row.vendor, style: PANEL.card }, card));
       });
       return h("div", { style: PANEL.wrap }, children);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 左侧栏图标：自己画 SVG，不依赖宿主 primitives 包
+    // （practices.md 明确要求插件不要 require 任何 Harness Client 包）。
+    // props 来自 sidebar 的 PanelIcon：{ size, active }
+    // ─────────────────────────────────────────────────────────────────────────
+    function QuotaPanelIcon(props) {
+      const size = Number(props?.size) || 18;
+      const color = props?.active
+        ? "var(--dsw-alias-label-primary)"
+        : "var(--dsw-alias-label-secondary)";
+      const bar = (x, y, w, hgt) => h("rect", {
+        key: x + "-" + y,
+        x, y, width: w, height: hgt, rx: 1.5, fill: color,
+      });
+      return h("svg", {
+        width: size,
+        height: size,
+        viewBox: "0 0 18 18",
+        fill: "none",
+        "aria-hidden": "true",
+      }, [
+        bar(2, 7, 3, 9),
+        bar(6.5, 4, 3, 12),
+        bar(11, 9.5, 3, 6.5),
+        h("rect", {
+          key: "d",
+          x: 15, y: 2.5, width: 1.6, height: 13, rx: 0.8,
+          fill: color, opacity: "0.45",
+        }),
+      ]);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 左侧栏打开的全局面板页（main slot，key = usage-bar）
+    // ─────────────────────────────────────────────────────────────────────────
+    function QuotaPanel() {
+      return h("div", {
+        style: {
+          display: "flex",
+          flexDirection: "column",
+          gap: "8px",
+          padding: "16px 24px 32px",
+          maxWidth: "860px",
+          width: "100%",
+          margin: "0 auto",
+          boxSizing: "border-box",
+          color: "var(--dsw-alias-label-primary)",
+          fontSize: "var(--dsh-content-font-size-secondary, 13px)",
+        },
+      }, [h(DashboardSection)]);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -884,10 +943,19 @@ return {
         { name: "plugins.bundle.config", key: "dsh-usage-bar" },
         (ownerProps = {}) => (ownerProps.view === "page" ? h(SettingsCard) : null),
       ));
-      // 额度看板：插件管理页里的一个独立标签页。
-      ctx.slots.inject("plugins.tab", () => ctx.slots.register(
-        { name: "plugins.tab", id: "usage-bar", order: 50, label: () => translate("tab") },
-        () => h(DashboardSection),
+      // 左侧栏入口：一个真正的全局面板行，而不是插件页里的一个标签。
+      // 宿主要求两处都注册，否则点左侧栏会报
+      // "layout.selectPanel: main panel "usage-bar" is not registered"：
+      //   1) sidebar.panellist（list）—— 左侧栏那一行 + 图标；
+      //   2) main（keyed，key 必须等于上面的 id）—— 点击后主列显示的面板页。
+      // order 取 1：排在官方 plugins（order 0）后面。
+      ctx.slots.inject("sidebar.panellist", () => ctx.slots.register(
+        { name: "sidebar.panellist", id: PANEL_ID, order: 1, label: () => translate("panel") },
+        (props) => h(QuotaPanelIcon, props),
+      ));
+      ctx.slots.inject("main", () => ctx.slots.register(
+        { name: "main", key: PANEL_ID },
+        () => h(QuotaPanel),
       ));
     }
 
